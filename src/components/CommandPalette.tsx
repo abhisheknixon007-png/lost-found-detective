@@ -190,16 +190,17 @@ export function CommandPalette({
               <input
                 autoFocus
                 type="text"
+                aria-label="Search cases and commands"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Jump to a case, launch a demo, or navigate..."
-                className="flex-1 bg-transparent text-sm text-[#F7F4FB] placeholder:text-[#847896] focus:outline-none"
+                className="flex-1 bg-transparent text-sm text-[#F7F4FB] placeholder:text-[#A89CBD] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close command palette"
-                className="p-1.5 rounded-lg text-[#847896] hover:text-white hover:bg-white/[0.06]"
+                className="p-2 rounded-lg text-[#A89CBD] hover:text-white hover:bg-white/[0.06]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -240,14 +241,14 @@ export function CommandPalette({
                           <p className="text-xs sm:text-sm font-semibold truncate">
                             {item.label}
                           </p>
-                          <p className="text-[11px] text-[#847896] truncate">{item.hint}</p>
+                          <p className="text-[11px] text-[#A89CBD] truncate">{item.hint}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         {report && <StatusBadge status={report.status} size="xs" />}
                         <ArrowRight
                           className={`w-3.5 h-3.5 transition-transform ${
-                            active ? 'text-[#FFC107] translate-x-0.5' : 'text-[#6B5F7D]'
+                            active ? 'text-[#FFC107] translate-x-0.5' : 'text-[#A89CBD]'
                           }`}
                           aria-hidden="true"
                         />
@@ -259,7 +260,7 @@ export function CommandPalette({
             </div>
 
             {/* Footer hints */}
-            <div className="px-4 py-2.5 border-t border-white/[0.07] bg-[#0F0A17] flex items-center justify-between text-[11px] text-[#847896]">
+            <div className="px-4 py-2.5 border-t border-white/[0.07] bg-[#0F0A17] flex items-center justify-between text-[11px] text-[#A89CBD]">
               <span className="inline-flex items-center gap-1.5">
                 <Command className="w-3 h-3" aria-hidden="true" />
                 <span>Use ↑↓ arrows and Enter to jump</span>

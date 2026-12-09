@@ -103,7 +103,7 @@ export function VerificationView({
     : 0;
   const answerSpecificity =
     currentAnswerLen === 0
-      ? { label: 'Not answered yet', color: 'text-[#847896]' }
+      ? { label: 'Not answered yet', color: 'text-[#A89CBD]' }
       : currentAnswerLen < 16
       ? { label: 'Brief — add distinguishing specifics if known', color: 'text-amber-300' }
       : { label: 'Good specificity', color: 'text-emerald-300' };
@@ -125,7 +125,7 @@ export function VerificationView({
         </button>
 
         <div className="flex items-center gap-2.5">
-          <span className="font-mono tabular-nums text-xs text-[#847896]">{match.id}</span>
+          <span className="font-mono tabular-nums text-xs text-[#A89CBD]">{match.id}</span>
           <StatusBadge status={lostItem.status} size="xs" />
         </div>
       </div>
@@ -156,10 +156,10 @@ export function VerificationView({
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <ReportTypeBadge type="lost" />
-              <span className="font-mono text-[11px] text-[#847896]">{lostItem.id}</span>
-              <span className="text-[#847896]">↔</span>
+              <span className="font-mono text-[11px] text-[#A89CBD]">{lostItem.id}</span>
+              <span className="text-[#A89CBD]">↔</span>
               <ReportTypeBadge type="found" />
-              <span className="font-mono text-[11px] text-[#847896]">{foundItem.id}</span>
+              <span className="font-mono text-[11px] text-[#A89CBD]">{foundItem.id}</span>
             </div>
             <h2 className="text-base font-bold text-[#F7F4FB] truncate">{lostItem.title}</h2>
             <p className="text-xs text-[#9C90AD] truncate">{foundItem.location}</p>
@@ -307,13 +307,14 @@ export function VerificationView({
                   <button
                     key={q.id}
                     type="button"
+                    aria-current={active ? 'step' : undefined}
                     onClick={() => goToQuestion(idx)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-mono tabular-nums font-semibold border transition-all ${
                       active
                         ? 'bg-[#FF5E7E]/18 border-[#FF5E7E]/50 text-[#F7F4FB] shadow-[0_0_16px_-6px_rgba(255,94,126,0.5)]'
                         : filled
                         ? 'bg-emerald-500/12 border-emerald-400/30 text-emerald-300'
-                        : 'bg-[#0F0A17] border-white/[0.08] text-[#847896] hover:text-white'
+                        : 'bg-[#0F0A17] border-white/[0.08] text-[#A89CBD] hover:text-white'
                     }`}
                   >
                     Q{idx + 1} {filled ? '✓' : ''}
@@ -339,7 +340,7 @@ export function VerificationView({
                     <span className="section-kicker text-[#FFC107]">
                       Focus Area · {currentQuestion.focusArea}
                     </span>
-                    <span className="font-mono tabular-nums text-xs text-[#847896]">
+                    <span className="font-mono tabular-nums text-xs text-[#A89CBD]">
                       {activeQuestionIdx + 1} / {totalQuestions}
                     </span>
                   </div>
@@ -364,11 +365,11 @@ export function VerificationView({
                         }))
                       }
                       placeholder="Type your specific, detailed answer here..."
-                      className="w-full px-4 py-3 rounded-xl bg-[#0F0A17] border border-white/[0.12] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60 disabled:opacity-60 resize-none"
+                      className="w-full px-4 py-3 rounded-xl bg-[#0F0A17] border border-white/[0.12] text-sm text-[#F7F4FB] placeholder:text-[#9E91B5] focus:border-[#FF5E7E]/60 disabled:opacity-60 resize-none"
                     />
-                    <div className="flex items-center justify-between text-[11px]">
+                    <div className="flex items-center justify-between text-[11px]" aria-live="polite">
                       <span className={answerSpecificity.color}>{answerSpecificity.label}</span>
-                      <span className="font-mono tabular-nums text-[#847896]">
+                      <span className="font-mono tabular-nums text-[#A89CBD]">
                         {currentAnswerLen} chars
                       </span>
                     </div>

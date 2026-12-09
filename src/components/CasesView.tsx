@@ -75,16 +75,21 @@ export function CasesView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex p-1 rounded-xl bg-[#130E1C] border border-white/[0.08]">
+          <div
+            role="group"
+            aria-label="Filter cases by report type"
+            className="inline-flex p-1 rounded-xl bg-[#130E1C] border border-white/[0.08]"
+          >
             {(['all', 'lost', 'found'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
+                aria-pressed={typeFilter === t}
                 onClick={() => setTypeFilter(t)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                   typeFilter === t
                     ? 'bg-white/[0.12] text-[#F7F4FB]'
-                    : 'text-[#9C90AD] hover:text-white'
+                    : 'text-[#B8ADC7] hover:text-white'
                 }`}
               >
                 {t === 'all' ? 'All' : t === 'lost' ? 'Lost' : 'Found'}
@@ -138,66 +143,63 @@ export function CasesView({
             return (
               <article
                 key={item.id}
-                onClick={() => onSelectCase(item.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectCase(item.id);
-                  }
-                }}
-                tabIndex={0}
-                role="button"
-                aria-label={`Open case ${item.id}: ${item.title}`}
-                className="group detective-card detective-card-interactive overflow-hidden flex flex-col cursor-pointer"
+                className="group detective-card detective-card-interactive overflow-hidden flex flex-col"
               >
-                <ItemMediaFrame
-                  photoUrl={item.photoUrl}
-                  title={item.title}
-                  category={item.category}
-                  type={item.type}
-                />
+                <button
+                  type="button"
+                  onClick={() => onSelectCase(item.id)}
+                  aria-label={`Open case ${item.id}: ${item.title}`}
+                  className="w-full h-full text-left flex flex-col cursor-pointer"
+                >
+                  <ItemMediaFrame
+                    photoUrl={item.photoUrl}
+                    title={item.title}
+                    category={item.category}
+                    type={item.type}
+                  />
 
-                <div className="p-5 flex-1 flex flex-col gap-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <ReportTypeBadge type={item.type} />
-                      <span className="font-mono tabular-nums text-[11px] text-[#847896]">
-                        {item.id}
-                      </span>
-                    </div>
-                    <time className="font-mono tabular-nums text-[11px] text-[#847896]">
-                      {formatRelativeTime(item.timestamp)}
-                    </time>
-                  </div>
-
-                  <h3 className="text-base font-bold text-[#F7F4FB] group-hover:text-[#FFC107] transition-colors leading-snug">
-                    {item.title}
-                  </h3>
-
-                  <p className="text-xs text-[#9C90AD] line-clamp-2 leading-relaxed">
-                    {item.description}
-                  </p>
-
-                  <p className="flex items-center gap-1.5 text-xs text-[#847896] mt-auto pt-1 truncate">
-                    <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{item.location}</span>
-                  </p>
-
-                  <div className="pt-3.5 border-t border-white/[0.07] flex items-center justify-between gap-2">
-                    <StatusBadge status={item.status} size="xs" />
-                    <div className="flex items-center gap-2 text-xs">
-                      {typeof topConfidence === 'number' && (
-                        <span className="font-mono tabular-nums font-bold gradient-text">
-                          {topConfidence}%
+                  <div className="p-5 flex-1 flex flex-col gap-3 w-full">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <ReportTypeBadge type={item.type} />
+                        <span className="font-mono tabular-nums text-[11px] text-[#A89CBD]">
+                          {item.id}
                         </span>
-                      )}
-                      <ArrowRight
-                        className="w-4 h-4 text-[#847896] group-hover:text-[#FFC107] group-hover:translate-x-0.5 transition-all"
-                        aria-hidden="true"
-                      />
+                      </div>
+                      <time className="font-mono tabular-nums text-[11px] text-[#A89CBD]">
+                        {formatRelativeTime(item.timestamp)}
+                      </time>
+                    </div>
+
+                    <h3 className="text-base font-bold text-[#F7F4FB] group-hover:text-[#FFC107] transition-colors leading-snug">
+                      {item.title}
+                    </h3>
+
+                    <p className="text-xs text-[#B8ADC7] line-clamp-2 leading-relaxed">
+                      {item.description}
+                    </p>
+
+                    <p className="flex items-center gap-1.5 text-xs text-[#A89CBD] mt-auto pt-1 truncate">
+                      <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{item.location}</span>
+                    </p>
+
+                    <div className="pt-3.5 border-t border-white/[0.07] flex items-center justify-between gap-2 w-full">
+                      <StatusBadge status={item.status} size="xs" />
+                      <div className="flex items-center gap-2 text-xs">
+                        {typeof topConfidence === 'number' && (
+                          <span className="font-mono tabular-nums font-bold gradient-text">
+                            {topConfidence}%
+                          </span>
+                        )}
+                        <ArrowRight
+                          className="w-4 h-4 text-[#A89CBD] group-hover:text-[#FFC107] group-hover:translate-x-0.5 transition-all"
+                          aria-hidden="true"
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
+                </button>
               </article>
             );
           })}

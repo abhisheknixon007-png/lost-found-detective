@@ -72,7 +72,11 @@ export function NotificationFeed({
       {/* Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         {!compact && (
-          <div className="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-[#130E1C] border border-white/[0.08]">
+          <div
+            role="group"
+            aria-label="Filter notifications by type"
+            className="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-[#130E1C] border border-white/[0.08]"
+          >
             {(
               [
                 { id: 'all', label: 'All' },
@@ -85,11 +89,12 @@ export function NotificationFeed({
               <button
                 key={tab.id}
                 type="button"
+                aria-pressed={filter === tab.id}
                 onClick={() => setFilter(tab.id)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                   filter === tab.id
                     ? 'bg-white/[0.1] text-[#F7F4FB]'
-                    : 'text-[#9C90AD] hover:text-white'
+                    : 'text-[#B8ADC7] hover:text-white'
                 }`}
               >
                 {tab.label}
@@ -113,11 +118,11 @@ export function NotificationFeed({
       {/* Items */}
       {filtered.length === 0 ? (
         <div className="detective-card p-10 text-center space-y-2">
-          <div className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.08] text-[#847896] flex items-center justify-center mx-auto">
+          <div className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.08] text-[#A89CBD] flex items-center justify-center mx-auto">
             <Bell className="w-5 h-5" aria-hidden="true" />
           </div>
           <p className="text-sm font-semibold text-[#F7F4FB]">No notifications yet</p>
-          <p className="text-xs text-[#9C90AD]">
+          <p className="text-xs text-[#B8ADC7]">
             Alerts appear here when matches are found, verification is requested, or claims are approved.
           </p>
         </div>
@@ -145,8 +150,8 @@ export function NotificationFeed({
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-[#B8ADC7] leading-relaxed">{n.message}</p>
-                  <p className="font-mono tabular-nums text-[11px] text-[#847896]">
+                  <p className="text-xs text-[#C5BAD6] leading-relaxed">{n.message}</p>
+                  <p className="font-mono tabular-nums text-[11px] text-[#A89CBD]">
                     {formatDateTime(n.timestamp)}
                     {n.relatedItemId ? ` · ${n.relatedItemId}` : ''}
                     {n.relatedMatchId ? ` · ${n.relatedMatchId}` : ''}

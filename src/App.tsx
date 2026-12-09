@@ -87,11 +87,14 @@ export default function App() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandOpen((o) => !o);
+      } else if (e.key === 'Escape') {
+        if (notifDrawerOpen) setNotifDrawerOpen(false);
+        if (mobileMenuOpen) setMobileMenuOpen(false);
       }
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [notifDrawerOpen, mobileMenuOpen]);
 
   useEffect(() => {
     try {
@@ -724,6 +727,13 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex text-[#F7F4FB]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-[#FFC107] focus:text-[#120916] focus:text-xs focus:font-bold focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
       {/* Desktop Left Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-[#100A18]/95 backdrop-blur-md border-r border-white/[0.07] z-30">
         <div className="h-16 px-5 flex items-center gap-2.5 border-b border-white/[0.07]">
@@ -752,11 +762,12 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
+                aria-current={isActive ? 'page' : undefined}
                 onClick={() => navigateTo(item.id)}
                 className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 whitespace-nowrap ${
                   isActive
                     ? 'bg-gradient-to-r from-[#FF5E7E]/16 to-[#FFC107]/10 text-[#F7F4FB] border border-[#FF5E7E]/30 shadow-[0_0_20px_-10px_rgba(255,94,126,0.5)]'
-                    : 'text-[#9C90AD] hover:text-white hover:bg-white/[0.04] border border-transparent'
+                    : 'text-[#B8ADC7] hover:text-white hover:bg-white/[0.04] border border-transparent'
                 }`}
               >
                 <span className="flex items-center gap-2.5">
@@ -793,26 +804,31 @@ export default function App() {
 
       {/* Mobile Hamburger Drawer */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="mobile-nav-title"
+        >
           <div
             className="fixed inset-0 bg-black/75 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
           <aside className="relative z-10 w-68 max-w-[82vw] bg-[#100A18] border-r border-white/[0.1] flex flex-col">
             <div className="h-16 px-5 flex items-center justify-between border-b border-white/[0.08]">
-              <span className="font-display-italic text-sm">
+              <span id="mobile-nav-title" className="font-display-italic text-sm">
                 Lost &amp; Found <span className="gradient-text">Detective</span>
               </span>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Close navigation menu"
-                className="p-2 rounded-xl text-[#9C90AD] hover:text-white hover:bg-white/[0.06]"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#B8ADC7] hover:text-white hover:bg-white/[0.06]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <nav className="flex-1 p-3 space-y-1.5">
+            <nav aria-label="Mobile drawer navigation" className="flex-1 p-3 space-y-1.5">
               {navItems.map((item) => {
                 const isActive =
                   activeTab === item.id && !selectedCase && !verifyingMatch;
@@ -820,11 +836,12 @@ export default function App() {
                   <button
                     key={item.id}
                     type="button"
+                    aria-current={isActive ? 'page' : undefined}
                     onClick={() => navigateTo(item.id)}
                     className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium ${
                       isActive
                         ? 'bg-[#FF5E7E]/15 text-white border border-[#FF5E7E]/30'
-                        : 'text-[#9C90AD] hover:text-white'
+                        : 'text-[#B8ADC7] hover:text-white'
                     }`}
                   >
                     <span className="flex items-center gap-2.5">
@@ -866,7 +883,7 @@ export default function App() {
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open menu"
-              className="lg:hidden p-2 -ml-1 rounded-xl text-[#B8ADC7] hover:text-white hover:bg-white/[0.06]"
+              className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center -ml-1 rounded-xl text-[#C5BAD6] hover:text-white hover:bg-white/[0.06]"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -882,7 +899,7 @@ export default function App() {
           {/* Search Input + Command Palette Shortcut */}
           <div className="relative flex-1 max-w-md flex items-center">
             <Search
-              className="w-4 h-4 text-[#847896] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-4 h-4 text-[#A89CBD] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -902,13 +919,13 @@ export default function App() {
               }}
               aria-label="Search reports and cases"
               placeholder="Search items, locations, IDs..."
-              className="w-full pl-10 pr-20 py-2 rounded-xl bg-[#130E1C] border border-white/[0.09] text-xs sm:text-sm text-[#F7F4FB] placeholder:text-[#847896] focus:border-[#FF5E7E]/50 transition-colors"
+              className="w-full pl-10 pr-20 py-2 rounded-xl bg-[#130E1C] border border-white/[0.09] text-xs sm:text-sm text-[#F7F4FB] placeholder:text-[#A89CBD] focus:border-[#FF5E7E]/50 transition-colors"
             />
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Open command palette"
-              className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.09] text-[10px] font-mono text-[#B8ADC7] absolute right-2 top-1/2 -translate-y-1/2 transition-colors"
+              className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.09] text-[10px] font-mono text-[#C5BAD6] absolute right-2 top-1/2 -translate-y-1/2 transition-colors"
             >
               <Command className="w-3 h-3" aria-hidden="true" />
               <span>K</span>
@@ -921,7 +938,7 @@ export default function App() {
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Quick command palette"
-              className="sm:hidden p-2.5 rounded-xl bg-[#130E1C] hover:bg-[#1C1429] border border-white/[0.09] text-[#E5DCF2] transition-colors"
+              className="sm:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#130E1C] hover:bg-[#1C1429] border border-white/[0.09] text-[#E5DCF2] transition-colors"
             >
               <Command className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -929,7 +946,7 @@ export default function App() {
               type="button"
               onClick={() => setNotifDrawerOpen(true)}
               aria-label={`Open notifications (${unreadCount} unread)`}
-              className="relative p-2.5 rounded-xl bg-[#130E1C] hover:bg-[#1C1429] border border-white/[0.09] text-[#E5DCF2] transition-colors"
+              className="relative min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#130E1C] hover:bg-[#1C1429] border border-white/[0.09] text-[#E5DCF2] transition-colors"
             >
               <Bell className="w-4 h-4" aria-hidden="true" />
               {unreadCount > 0 && (
@@ -945,7 +962,11 @@ export default function App() {
         </header>
 
         {/* Main Viewport with Smooth Animated Page Transitions */}
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-7 lg:py-9 pb-24 lg:pb-12 max-w-[1360px] w-full mx-auto">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 px-4 sm:px-6 lg:px-8 py-7 lg:py-9 pb-24 lg:pb-12 max-w-[1360px] w-full mx-auto focus:outline-none"
+        >
           <AnimatePresence mode="wait">
             <motion.div
               key={
@@ -1055,9 +1076,10 @@ export default function App() {
             <button
               key={item.id}
               type="button"
+              aria-current={isActive ? 'page' : undefined}
               onClick={() => navigateTo(item.id)}
               className={`relative flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
-                isActive ? 'text-[#FFC107]' : 'text-[#847896]'
+                isActive ? 'text-[#FFC107]' : 'text-[#A89CBD]'
               }`}
             >
               {item.icon}
@@ -1077,7 +1099,7 @@ export default function App() {
             className="fixed inset-0 z-50 flex justify-end"
             role="dialog"
             aria-modal="true"
-            aria-label="Notifications panel"
+            aria-labelledby="notif-drawer-title"
           >
             <motion.div
               initial={{ opacity: 0 }}
@@ -1097,13 +1119,15 @@ export default function App() {
               <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
                 <div>
                   <p className="section-kicker text-[10px]">Live Feed</p>
-                  <h2 className="text-base font-bold text-[#F7F4FB]">Notifications</h2>
+                  <h2 id="notif-drawer-title" className="text-base font-bold text-[#F7F4FB]">
+                    Notifications
+                  </h2>
                 </div>
                 <button
                   type="button"
                   onClick={() => setNotifDrawerOpen(false)}
                   aria-label="Close notifications panel"
-                  className="p-2 rounded-xl text-[#9C90AD] hover:text-white hover:bg-white/[0.06]"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#B8ADC7] hover:text-white hover:bg-white/[0.06]"
                 >
                   <X className="w-4 h-4" />
                 </button>

@@ -390,6 +390,7 @@ export function ReportItemView({
           <div className="flex items-center gap-3 pb-5 border-b border-white/[0.08]">
             <button
               type="button"
+              aria-current={step === 1 ? 'step' : undefined}
               onClick={() => setStep(1)}
               className="flex items-center gap-2.5 text-left group"
             >
@@ -404,12 +405,12 @@ export function ReportItemView({
                 {step > 1 ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : '1'}
               </span>
               <div>
-                <span className="block text-[10px] uppercase tracking-widest text-[#847896]">
+                <span className="block text-[10px] uppercase tracking-widest text-[#A89CBD]">
                   Step 1 of 2
                 </span>
                 <span
                   className={`text-xs font-semibold ${
-                    step === 1 ? 'text-[#F7F4FB]' : 'text-[#B8ADC7] group-hover:text-white'
+                    step === 1 ? 'text-[#F7F4FB]' : 'text-[#C5BAD6] group-hover:text-white'
                   }`}
                 >
                   Type &amp; Basics
@@ -428,6 +429,7 @@ export function ReportItemView({
 
             <button
               type="button"
+              aria-current={step === 2 ? 'step' : undefined}
               onClick={handleNextStep}
               className="flex items-center gap-2.5 text-left group"
             >
@@ -435,19 +437,19 @@ export function ReportItemView({
                 className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-mono font-bold transition-all ${
                   step === 2
                     ? 'text-[#120916] shadow-[0_0_16px_rgba(255,94,126,0.45)]'
-                    : 'bg-[#0F0A17] border border-white/[0.12] text-[#847896]'
+                    : 'bg-[#0F0A17] border border-white/[0.12] text-[#A89CBD]'
                 }`}
                 style={step === 2 ? { background: 'var(--accent-gradient)' } : undefined}
               >
                 2
               </span>
               <div>
-                <span className="block text-[10px] uppercase tracking-widest text-[#847896]">
+                <span className="block text-[10px] uppercase tracking-widest text-[#A89CBD]">
                   Step 2 of 2
                 </span>
                 <span
                   className={`text-xs font-semibold ${
-                    step === 2 ? 'text-[#F7F4FB]' : 'text-[#847896] group-hover:text-white'
+                    step === 2 ? 'text-[#F7F4FB]' : 'text-[#A89CBD] group-hover:text-white'
                   }`}
                 >
                   Details &amp; Photo
@@ -496,6 +498,7 @@ export function ReportItemView({
                         <motion.button
                           key={opt.val}
                           type="button"
+                          aria-pressed={active}
                           whileHover={{ y: -2 }}
                           whileTap={{ scale: 0.985 }}
                           onClick={() => setType(opt.val)}
@@ -509,7 +512,7 @@ export function ReportItemView({
                         >
                           <ReportTypeBadge type={opt.val} />
                           <p className="text-sm font-bold text-[#F7F4FB] mt-2">{opt.title}</p>
-                          <p className="text-xs text-[#9C90AD] mt-0.5">{opt.desc}</p>
+                          <p className="text-xs text-[#B8ADC7] mt-0.5">{opt.desc}</p>
                         </motion.button>
                       );
                     })}
@@ -526,16 +529,17 @@ export function ReportItemView({
                         <button
                           key={cat}
                           type="button"
+                          aria-pressed={active}
                           onClick={() => setCategory(cat)}
                           className={`flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl border text-[11px] font-semibold transition-all ${
                             active
                               ? 'bg-[#FF5E7E]/15 border-[#FF5E7E]/50 text-[#F7F4FB]'
-                              : 'bg-[#0F0A17] border-white/[0.07] text-[#9C90AD] hover:text-white hover:border-white/[0.16]'
+                              : 'bg-[#0F0A17] border-white/[0.07] text-[#B8ADC7] hover:text-white hover:border-white/[0.16]'
                           }`}
                         >
                           <CategoryIcon
                             category={cat}
-                            className={`w-4 h-4 ${active ? 'text-[#FFC107]' : 'text-[#847896]'}`}
+                            className={`w-4 h-4 ${active ? 'text-[#FFC107]' : 'text-[#A89CBD]'}`}
                           />
                           <span className="truncate max-w-full">{cat}</span>
                         </button>
@@ -556,10 +560,11 @@ export function ReportItemView({
                       id="wizard-location"
                       type="text"
                       required
+                      aria-required="true"
                       value={location}
                       onChange={(e) => setLocation(e.target.value)}
                       placeholder="e.g., Northside Park, Central Station"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#9E91B5] focus:border-[#FF5E7E]/60"
                     />
                   </div>
 
@@ -594,7 +599,7 @@ export function ReportItemView({
                       value={color}
                       onChange={(e) => setColor(e.target.value)}
                       placeholder="e.g., Sage green, Dark espresso"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#9E91B5] focus:border-[#FF5E7E]/60"
                     />
                   </div>
                   <div>
@@ -610,7 +615,7 @@ export function ReportItemView({
                       value={brandOrMarks}
                       onChange={(e) => setBrandOrMarks(e.target.value)}
                       placeholder="e.g., Yellow pin, sticker, brass clasp"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#9E91B5] focus:border-[#FF5E7E]/60"
                     />
                   </div>
                 </div>
@@ -629,7 +634,7 @@ export function ReportItemView({
                       value={reporterName}
                       onChange={(e) => setReporterName(e.target.value)}
                       placeholder="Alex Rivera"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#9E91B5] focus:border-[#FF5E7E]/60"
                     />
                   </div>
                   <div>
@@ -645,7 +650,7 @@ export function ReportItemView({
                       value={reporterContact}
                       onChange={(e) => setReporterContact(e.target.value)}
                       placeholder="alex@example.com"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#9E91B5] focus:border-[#FF5E7E]/60"
                     />
                   </div>
                 </div>
@@ -682,10 +687,11 @@ export function ReportItemView({
                     id="wizard-description"
                     rows={4}
                     required
+                    aria-required="true"
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="Describe where it was last seen or found, visible wear, materials, and context..."
-                    className="w-full px-3.5 py-3 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60 resize-none"
+                    className="w-full px-3.5 py-3 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#9E91B5] focus:border-[#FF5E7E]/60 resize-none"
                   />
                 </div>
 
@@ -699,7 +705,7 @@ export function ReportItemView({
                       <Lock className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Sealed Custody Details (Hidden from Claimants)</span>
                     </label>
-                    <p className="text-[11px] text-[#9C90AD]">
+                    <p className="text-[11px] text-[#B8ADC7]">
                       Only the Gemini verification agent can see these details to verify the true owner.
                     </p>
                     <textarea
@@ -708,7 +714,7 @@ export function ReportItemView({
                       value={privateDetails}
                       onChange={(e) => setPrivateDetails(e.target.value)}
                       placeholder="e.g., Engravings inside, pocket contents, lockscreen image, hidden tags..."
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#130E1C] border border-white/[0.08] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FFC107]/60 resize-none"
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#130E1C] border border-white/[0.08] text-sm text-[#F7F4FB] placeholder:text-[#9E91B5] focus:border-[#FFC107]/60 resize-none"
                     />
                   </div>
                 )}
@@ -720,8 +726,8 @@ export function ReportItemView({
                       Item Photo (Drag &amp; Drop or Click — Gemini Vision)
                     </span>
                     <div className="flex items-center gap-1.5 text-[11px]">
-                      <ImagePlus className="w-3.5 h-3.5 text-[#847896]" aria-hidden="true" />
-                      <span className="text-[#847896]">Try sample:</span>
+                      <ImagePlus className="w-3.5 h-3.5 text-[#A89CBD]" aria-hidden="true" />
+                      <span className="text-[#A89CBD]">Try sample:</span>
                       {SAMPLE_PHOTOS.map((s) => (
                         <button
                           key={s.label}
@@ -804,7 +810,7 @@ export function ReportItemView({
                           ? 'Drop photo right here'
                           : 'Drag & drop a photo here, or click to browse'}
                       </span>
-                      <span className="text-[11px] text-[#847896]">
+                      <span className="text-[11px] text-[#A89CBD]">
                         JPG, PNG, or WebP · Max 6 MB
                       </span>
                     </div>
@@ -935,13 +941,13 @@ export function ReportItemView({
 
               <dl className="grid grid-cols-2 gap-3 pt-3 border-t border-white/[0.07] text-xs">
                 <div>
-                  <dt className="text-[#847896]">Color</dt>
+                  <dt className="text-[#A89CBD]">Color</dt>
                   <dd className="text-[#F7F4FB] font-medium mt-0.5 truncate">
                     {color.trim() || extracted?.color || '—'}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[#847896]">Brand / Marks</dt>
+                  <dt className="text-[#A89CBD]">Brand / Marks</dt>
                   <dd className="text-[#F7F4FB] font-medium mt-0.5 truncate">
                     {brandOrMarks.trim() || extracted?.brand || '—'}
                   </dd>

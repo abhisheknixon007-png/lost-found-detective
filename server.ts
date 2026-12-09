@@ -1,15 +1,25 @@
 import 'dotenv/config';
 import express from 'express';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI, Type } from '@google/genai';
+import {
+  createRateLimiter,
+  formatSafeGeminiError,
+  parseSafeImagePart,
+  sanitizeText,
+  securityHeadersMiddleware,
+  validateAnalyzeRequest,
+  validateEvaluateRequest,
+  validateMatchRequest,
+} from './server/security.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const MODEL_NAME = 'gemini-4-hydrogen';
+const ASSETS_BASE_DIR = path.resolve(__dirname, 'src/assets/images');
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -44,88 +54,34 @@ async function withRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
   throw lastError;
 }
 
-function formatGeminiError(err: unknown): { status: number; message: string; code: string } {
-  if (err instanceof Error && err.message === 'MISSING_API_KEY') {
-    return {
-      status: 503,
-      code: 'MISSING_API_KEY',
-      message: 'Gemini API key is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets (or .env) to run live AI analysis.',
-    };
-  }
-  const anyErr = err as { status?: number; message?: string };
-  const rawMessage = anyErr?.message || 'Unexpected error while contacting Gemini.';
-  const status = anyErr?.status;
-
-  if (status === 400 || rawMessage.includes('API_KEY_INVALID')) {
-    return {
-      status: 400,
-      code: 'API_KEY_INVALID',
-      message: 'The configured Gemini API key was rejected. Please verify GEMINI_API_KEY in Settings > Secrets.',
-    };
-  }
-  if (status === 403 || rawMessage.includes('PERMISSION_DENIED')) {
-    return {
-      status: 403,
-      code: 'PERMISSION_DENIED',
-      message: 'Permission denied by Gemini API. Check your API key permissions in Settings > Secrets.',
-    };
-  }
-  if (status === 429 || rawMessage.includes('RESOURCE_EXHAUSTED')) {
-    return {
-      status: 429,
-      code: 'RESOURCE_EXHAUSTED',
-      message: 'Gemini API rate limit reached. Please wait a few seconds and try again.',
-    };
-  }
+function compactReportForPrompt(item: Record<string, unknown>) {
   return {
-    status: 502,
-    code: 'GEMINI_ERROR',
-    message: `Gemini analysis could not be completed: ${rawMessage}`,
+    id: sanitizeText(item.id, 64),
+    type: item.type === 'found' ? 'found' : 'lost',
+    title: sanitizeText(item.title, 160),
+    category: sanitizeText(item.category, 60),
+    description: sanitizeText(item.description, 1500),
+    color: sanitizeText(item.color, 120),
+    brandOrMarks: sanitizeText(item.brandOrMarks, 300),
+    location: sanitizeText(item.location, 240),
+    timestamp: sanitizeText(item.timestamp, 80),
+    extractedAttributes: item.extractedAttributes ?? undefined,
   };
 }
 
-function parseImagePart(imageUrl?: string, imageBase64?: string, imageMimeType?: string) {
-  if (imageBase64 && imageMimeType) {
-    const cleanBase64 = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
-    return {
-      inlineData: {
-        mimeType: imageMimeType,
-        data: cleanBase64,
-      },
-    };
-  }
-  if (imageUrl && imageUrl.startsWith('data:')) {
-    const match = /^data:([^;]+);base64,(.+)$/.exec(imageUrl);
-    if (match) {
-      return {
-        inlineData: {
-          mimeType: match[1],
-          data: match[2],
-        },
-      };
-    }
-  }
-  if (imageUrl && imageUrl.startsWith('/src/assets/images/')) {
-    const safeFilename = path.basename(imageUrl);
-    const localPath = path.resolve(__dirname, 'src/assets/images', safeFilename);
-    if (fs.existsSync(localPath)) {
-      const data = fs.readFileSync(localPath).toString('base64');
-      const ext = path.extname(safeFilename).toLowerCase();
-      const mimeType = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
-      return {
-        inlineData: {
-          mimeType,
-          data,
-        },
-      };
-    }
-  }
-  return null;
-}
-
-async function createServer() {
+export function createApiApp(options?: { enableRateLimit?: boolean }) {
   const app = express();
-  app.use(express.json({ limit: '15mb' }));
+  app.disable('x-powered-by');
+  app.use(securityHeadersMiddleware);
+  app.use(express.json({ limit: '10mb' }));
+
+  const enableRateLimit = options?.enableRateLimit ?? true;
+  if (enableRateLimit) {
+    const apiLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 40 });
+    app.use('/api/analyze-item', apiLimiter);
+    app.use('/api/match-items', apiLimiter);
+    app.use('/api/verification', apiLimiter);
+  }
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, model: MODEL_NAME });
@@ -134,7 +90,11 @@ async function createServer() {
   // 1. Multimodal Item Attribute Extraction
   app.post('/api/analyze-item', async (req, res) => {
     try {
-      const ai = getGeminiClient();
+      const validation = validateAnalyzeRequest(req.body ?? {});
+      if (!validation.ok) {
+        return res.status(400).json({ error: validation.error, code: 'VALIDATION_ERROR' });
+      }
+
       const {
         type,
         category,
@@ -145,11 +105,15 @@ async function createServer() {
         timestamp,
         imageBase64,
         imageMimeType,
-      } = req.body ?? {};
+      } = validation.data;
 
-      if (!description && !imageBase64) {
-        return res.status(400).json({ error: 'Provide either an item description or a photo to analyze.' });
+      const parts: Array<Record<string, unknown>> = [];
+      const imgPart = parseSafeImagePart(ASSETS_BASE_DIR, undefined, imageBase64, imageMimeType);
+      if (imgPart) {
+        parts.push(imgPart);
       }
+
+      const ai = getGeminiClient();
 
       const prompt = [
         `You are an expert Lost & Found investigator analyzing a ${type === 'found' ? 'FOUND' : 'LOST'} item report.`,
@@ -164,11 +128,6 @@ async function createServer() {
         'Produce a concise case title (4-8 words), normalized category (one of: Phone, Wallet, Backpack, Keys, Laptop, Umbrella, Earbuds, Accessories, Other), primary color, material, detected brand, 3-5 concrete distinguishing features, and a crisp 1-2 sentence investigator summary.',
       ].join('\n');
 
-      const parts: Array<Record<string, unknown>> = [];
-      const imgPart = parseImagePart(undefined, imageBase64, imageMimeType);
-      if (imgPart) {
-        parts.push(imgPart);
-      }
       parts.push({ text: prompt });
 
       const response = await withRetry(() =>
@@ -208,7 +167,8 @@ async function createServer() {
       const parsed = JSON.parse((response.text ?? '{}').trim());
       return res.json({ extracted: parsed });
     } catch (err) {
-      const formatted = formatGeminiError(err);
+      console.error('[api/analyze-item] error:', err);
+      const formatted = formatSafeGeminiError(err);
       return res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
     }
   });
@@ -216,54 +176,32 @@ async function createServer() {
   // 2. Smart Matching Engine
   app.post('/api/match-items', async (req, res) => {
     try {
-      const ai = getGeminiClient();
-      const { targetItem, candidates } = req.body ?? {};
-
-      if (!targetItem || !Array.isArray(candidates)) {
-        return res.status(400).json({ error: 'targetItem and candidates array are required.' });
+      const validation = validateMatchRequest(req.body ?? {});
+      if (!validation.ok) {
+        return res.status(400).json({ error: validation.error, code: 'VALIDATION_ERROR' });
       }
 
+      const { targetItem, candidates } = validation;
       if (candidates.length === 0) {
         return res.json({ matches: [] });
       }
 
-      const compactTarget = {
-        id: targetItem.id,
-        type: targetItem.type,
-        title: targetItem.title,
-        category: targetItem.category,
-        description: targetItem.description,
-        color: targetItem.color,
-        brandOrMarks: targetItem.brandOrMarks,
-        location: targetItem.location,
-        timestamp: targetItem.timestamp,
-        extractedAttributes: targetItem.extractedAttributes,
-      };
+      const ai = getGeminiClient();
 
-      const compactCandidates = candidates.map((c: Record<string, unknown>) => ({
-        id: c.id,
-        type: c.type,
-        title: c.title,
-        category: c.category,
-        description: c.description,
-        color: c.color,
-        brandOrMarks: c.brandOrMarks,
-        location: c.location,
-        timestamp: c.timestamp,
-        extractedAttributes: c.extractedAttributes,
-      }));
+      const compactTarget = compactReportForPrompt(targetItem);
+      const compactCandidates = candidates.map((c) => compactReportForPrompt(c));
 
       const parts: Array<Record<string, unknown>> = [];
-      const targetImg = parseImagePart(targetItem.photoUrl);
+      const targetImg = parseSafeImagePart(ASSETS_BASE_DIR, targetItem.photoUrl);
       if (targetImg) {
-        parts.push({ text: `Photo of target item (${targetItem.id}):` });
+        parts.push({ text: `Photo of target item (${compactTarget.id}):` });
         parts.push(targetImg);
       }
 
       for (const candidate of candidates.slice(0, 6)) {
-        const cImg = parseImagePart(candidate.photoUrl);
+        const cImg = parseSafeImagePart(ASSETS_BASE_DIR, candidate.photoUrl);
         if (cImg) {
-          parts.push({ text: `Photo of candidate item (${candidate.id}):` });
+          parts.push({ text: `Photo of candidate item (${sanitizeText(candidate.id, 64)}):` });
           parts.push(cImg);
         }
       }
@@ -338,7 +276,8 @@ async function createServer() {
       const parsed = JSON.parse((response.text ?? '{"matches":[]}').trim());
       return res.json({ matches: parsed.matches ?? [] });
     } catch (err) {
-      const formatted = formatGeminiError(err);
+      console.error('[api/match-items] error:', err);
+      const formatted = formatSafeGeminiError(err);
       return res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
     }
   });
@@ -346,15 +285,25 @@ async function createServer() {
   // 3. Agentic Ownership Verification — Question Generation
   app.post('/api/verification/generate', async (req, res) => {
     try {
-      const ai = getGeminiClient();
       const { lostItem, foundItem, matchExplanation } = req.body ?? {};
 
-      if (!lostItem || !foundItem) {
-        return res.status(400).json({ error: 'Both lostItem and foundItem are required.' });
+      if (
+        !lostItem ||
+        typeof lostItem !== 'object' ||
+        Array.isArray(lostItem) ||
+        !foundItem ||
+        typeof foundItem !== 'object' ||
+        Array.isArray(foundItem)
+      ) {
+        return res
+          .status(400)
+          .json({ error: 'Both lostItem and foundItem are required.', code: 'VALIDATION_ERROR' });
       }
 
+      const ai = getGeminiClient();
+
       const parts: Array<Record<string, unknown>> = [];
-      const foundImg = parseImagePart(foundItem.photoUrl);
+      const foundImg = parseSafeImagePart(ASSETS_BASE_DIR, foundItem.photoUrl);
       if (foundImg) {
         parts.push({ text: 'Photo of the FOUND item in custody:' });
         parts.push(foundImg);
@@ -368,27 +317,18 @@ async function createServer() {
         '- NEVER reveal or hint at the correct answers in the question wording!',
         '- Do NOT ask trivial questions already publicly obvious from the lost listing title.',
         '- Also produce a sealed evaluatorRubric (internal grading guidance summarizing what a true owner should know based on the found item and private finder notes). The UI will NEVER show evaluatorRubric to the claimant.',
-        `LOST REPORT:\n${JSON.stringify({
-          title: lostItem.title,
-          category: lostItem.category,
-          description: lostItem.description,
-          color: lostItem.color,
-          brandOrMarks: lostItem.brandOrMarks,
-          location: lostItem.location,
-          timestamp: lostItem.timestamp,
-        }, null, 2)}`,
-        `FOUND REPORT (INCLUDING SEALED FINDER NOTES):\n${JSON.stringify({
-          title: foundItem.title,
-          category: foundItem.category,
-          description: foundItem.description,
-          color: foundItem.color,
-          brandOrMarks: foundItem.brandOrMarks,
-          privateDetails: foundItem.privateDetails || 'No extra sealed notes provided; rely on visual details, interior contents, and purchase/usage specifics.',
-          location: foundItem.location,
-          timestamp: foundItem.timestamp,
-          extractedAttributes: foundItem.extractedAttributes,
-        }, null, 2)}`,
-        `MATCH CONTEXT: ${matchExplanation || 'High-confidence match.'}`,
+        `LOST REPORT:\n${JSON.stringify(compactReportForPrompt(lostItem), null, 2)}`,
+        `FOUND REPORT (INCLUDING SEALED FINDER NOTES):\n${JSON.stringify(
+          {
+            ...compactReportForPrompt(foundItem),
+            privateDetails:
+              sanitizeText(foundItem.privateDetails, 1500) ||
+              'No extra sealed notes provided; rely on visual details, interior contents, and purchase/usage specifics.',
+          },
+          null,
+          2
+        )}`,
+        `MATCH CONTEXT: ${sanitizeText(matchExplanation, 500) || 'High-confidence match.'}`,
       ].join('\n\n');
 
       parts.push({ text: prompt });
@@ -425,7 +365,8 @@ async function createServer() {
       const parsed = JSON.parse((response.text ?? '{}').trim());
       return res.json(parsed);
     } catch (err) {
-      const formatted = formatGeminiError(err);
+      console.error('[api/verification/generate] error:', err);
+      const formatted = formatSafeGeminiError(err);
       return res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
     }
   });
@@ -433,14 +374,17 @@ async function createServer() {
   // 4. Agentic Ownership Verification — Answer Evaluation
   app.post('/api/verification/evaluate', async (req, res) => {
     try {
-      const ai = getGeminiClient();
-      const { lostItem, foundItem, questions, answers, evaluatorRubric } = req.body ?? {};
-
-      if (!foundItem || !Array.isArray(questions) || !answers) {
-        return res.status(400).json({ error: 'foundItem, questions, and answers are required.' });
+      const validation = validateEvaluateRequest(req.body ?? {});
+      if (!validation.ok) {
+        return res.status(400).json({ error: validation.error, code: 'VALIDATION_ERROR' });
       }
 
-      const qaPairs = questions.map((q: { id: string; prompt: string }) => ({
+      const { lostItem, foundItem, evaluatorRubric } = req.body ?? {};
+      const { questions, answers } = validation;
+
+      const ai = getGeminiClient();
+
+      const qaPairs = questions.map((q) => ({
         question: q.prompt,
         claimantAnswer: answers[q.id] || '(No answer provided)',
       }));
@@ -455,21 +399,24 @@ async function createServer() {
         'ABSOLUTE CONFIDENTIALITY RULE:',
         '- NEVER reveal, quote, or leak the correct answers or sealed finder details in your reasoning or followUpQuestion!',
         '- Even when rejecting or asking for more info, only speak in high-level terms (e.g., "The interior contents described did not align with our custody record").',
-        `FOUND ITEM CUSTODY RECORD:\n${JSON.stringify({
-          title: foundItem.title,
-          category: foundItem.category,
-          description: foundItem.description,
-          color: foundItem.color,
-          brandOrMarks: foundItem.brandOrMarks,
-          privateDetails: foundItem.privateDetails || 'None recorded',
-          extractedAttributes: foundItem.extractedAttributes,
-        }, null, 2)}`,
-        `LOST ITEM REPORT:\n${JSON.stringify({
-          title: lostItem?.title,
-          description: lostItem?.description,
-          brandOrMarks: lostItem?.brandOrMarks,
-        }, null, 2)}`,
-        `SEALED EVALUATOR RUBRIC:\n${evaluatorRubric || 'Evaluate specificity, internal consistency, and alignment with custody record.'}`,
+        `FOUND ITEM CUSTODY RECORD:\n${JSON.stringify(
+          {
+            ...compactReportForPrompt(foundItem as Record<string, unknown>),
+            privateDetails:
+              sanitizeText((foundItem as Record<string, unknown>).privateDetails, 1500) ||
+              'None recorded',
+          },
+          null,
+          2
+        )}`,
+        `LOST ITEM REPORT:\n${JSON.stringify(
+          lostItem && typeof lostItem === 'object'
+            ? compactReportForPrompt(lostItem as Record<string, unknown>)
+            : {},
+          null,
+          2
+        )}`,
+        `SEALED EVALUATOR RUBRIC:\n${sanitizeText(evaluatorRubric, 2000) || 'Evaluate specificity, internal consistency, and alignment with custody record.'}`,
         `CLAIMANT Q&A:\n${JSON.stringify(qaPairs, null, 2)}`,
       ].join('\n\n');
 
@@ -501,10 +448,17 @@ async function createServer() {
       const parsed = JSON.parse((response.text ?? '{}').trim());
       return res.json(parsed);
     } catch (err) {
-      const formatted = formatGeminiError(err);
+      console.error('[api/verification/evaluate] error:', err);
+      const formatted = formatSafeGeminiError(err);
       return res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
     }
   });
+
+  return app;
+}
+
+export async function createServer() {
+  const app = createApiApp({ enableRateLimit: true });
 
   // Vite dev middleware or static production build
   const isProd = process.env.NODE_ENV === 'production';
@@ -523,12 +477,19 @@ async function createServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  return app.listen(PORT, '0.0.0.0', () => {
     console.log(`Lost & Found Detective server running on http://0.0.0.0:${PORT}`);
   });
 }
 
-createServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+const isDirectEntry =
+  process.env.VITEST !== 'true' &&
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === path.resolve(__filename);
+
+if (isDirectEntry) {
+  createServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}

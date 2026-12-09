@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
@@ -89,6 +89,15 @@ export function DashboardView({
   const [locationFilter, setLocationFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'recent' | 'confidence'>('recent');
   const [peekItemId, setPeekItemId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!peekItemId) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setPeekItemId(null);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [peekItemId]);
 
   const activeMatchesList = useMemo(
     () => matches.filter((m) => !m.dismissed),
@@ -317,6 +326,7 @@ export function DashboardView({
                 <button
                   key={stage}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => setStatusFilter((cur) => (cur === stage ? 'all' : stage))}
                   className={`text-left p-3.5 rounded-xl border transition-all duration-200 hover:-translate-y-0.5 space-y-2.5 ${
                     isSelected
@@ -328,7 +338,7 @@ export function DashboardView({
                     <span className="font-mono tabular-nums text-xl font-bold text-[#F7F4FB]">
                       {count}
                     </span>
-                    <span className="font-mono tabular-nums text-[10px] text-[#847896]">
+                    <span className="font-mono tabular-nums text-[10px] text-[#A89CBD]">
                       {pct}%
                     </span>
                   </div>
@@ -381,7 +391,7 @@ export function DashboardView({
                     </p>
                     <p className="text-[11px] text-[#9C90AD] line-clamp-1">{item.message}</p>
                   </div>
-                  <time className="font-mono tabular-nums text-[10px] text-[#847896] whitespace-nowrap shrink-0 pt-0.5">
+                  <time className="font-mono tabular-nums text-[10px] text-[#A89CBD] whitespace-nowrap shrink-0 pt-0.5">
                     {formatRelativeTime(item.timestamp)}
                   </time>
                 </button>
@@ -398,7 +408,7 @@ export function DashboardView({
             <p className="section-kicker">Case Registry</p>
             <h2 className="text-lg font-bold text-[#F7F4FB] mt-0.5">
               All Lost &amp; Found Reports{' '}
-              <span className="font-mono text-sm font-normal text-[#847896]">
+              <span className="font-mono text-sm font-normal text-[#A89CBD]">
                 ({filteredReports.length})
               </span>
             </h2>
@@ -406,16 +416,21 @@ export function DashboardView({
 
           <div className="flex flex-wrap items-center gap-2.5">
             {/* Segmented Type Filter */}
-            <div className="inline-flex p-1 rounded-xl bg-[#130E1C] border border-white/[0.08]">
+            <div
+              role="group"
+              aria-label="Filter by report type"
+              className="inline-flex p-1 rounded-xl bg-[#130E1C] border border-white/[0.08]"
+            >
               {(['all', 'lost', 'found'] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
+                  aria-pressed={typeFilter === t}
                   onClick={() => setTypeFilter(t)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                     typeFilter === t
                       ? 'bg-white/[0.12] text-[#F7F4FB]'
-                      : 'text-[#9C90AD] hover:text-white'
+                      : 'text-[#B8ADC7] hover:text-white'
                   }`}
                 >
                   {t === 'all' ? 'All' : t === 'lost' ? 'Lost' : 'Found'}
@@ -528,15 +543,7 @@ export function DashboardView({
                       return (
                         <tr
                           key={item.id}
-                          onClick={() => onSelectCase(item.id)}
-                          tabIndex={0}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              onSelectCase(item.id);
-                            }
-                          }}
-                          className="group cursor-pointer hover:bg-white/[0.035] transition-colors"
+                          className="group hover:bg-white/[0.035] transition-colors"
                         >
                           <td className="py-3.5 px-5">
                             <div className="flex items-center gap-3.5 min-w-[220px]">
@@ -550,10 +557,14 @@ export function DashboardView({
                                 />
                               </div>
                               <div className="min-w-0">
-                                <p className="text-sm font-semibold text-[#F7F4FB] group-hover:text-[#FFC107] transition-colors truncate max-w-[250px]">
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectCase(item.id)}
+                                  className="text-left text-sm font-semibold text-[#F7F4FB] group-hover:text-[#FFC107] hover:underline transition-colors truncate max-w-[250px] block"
+                                >
                                   {item.title}
-                                </p>
-                                <p className="font-mono tabular-nums text-[11px] text-[#847896]">
+                                </button>
+                                <p className="font-mono tabular-nums text-[11px] text-[#A89CBD]">
                                   {item.id} · {formatRelativeTime(item.timestamp)}
                                 </p>
                               </div>
@@ -565,7 +576,7 @@ export function DashboardView({
                           <td className="py-3.5 px-4 text-xs text-[#C8BED8]">
                             {item.category}
                           </td>
-                          <td className="py-3.5 px-4 text-xs text-[#B8ADC7] max-w-[180px] truncate">
+                          <td className="py-3.5 px-4 text-xs text-[#C5BAD6] max-w-[180px] truncate">
                             {item.location}
                           </td>
                           <td className="py-3.5 px-4">
@@ -575,13 +586,10 @@ export function DashboardView({
                             {typeof topScore === 'number' ? (
                               <span className="font-bold gradient-text">{topScore}%</span>
                             ) : (
-                              <span className="text-[#847896]">—</span>
+                              <span className="text-[#A89CBD]">—</span>
                             )}
                           </td>
-                          <td
-                            className="py-3.5 px-5 text-right whitespace-nowrap"
-                            onClick={(e) => e.stopPropagation()}
-                          >
+                          <td className="py-3.5 px-5 text-right whitespace-nowrap">
                             <div className="inline-flex items-center gap-1.5">
                               <button
                                 type="button"
@@ -596,7 +604,7 @@ export function DashboardView({
                                 type="button"
                                 onClick={() => onSelectCase(item.id)}
                                 aria-label={`Open full case ${item.id}`}
-                                className="p-1.5 rounded-lg text-[#9C90AD] hover:text-[#FFC107] hover:bg-white/[0.06] transition-colors"
+                                className="p-2 rounded-lg text-[#B8ADC7] hover:text-[#FFC107] hover:bg-white/[0.06] transition-colors"
                               >
                                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                               </button>
@@ -634,11 +642,11 @@ export function DashboardView({
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <ReportTypeBadge type={item.type} />
-                          <span className="font-mono tabular-nums text-[11px] text-[#847896]">
+                          <span className="font-mono tabular-nums text-[11px] text-[#A89CBD]">
                             {item.id}
                           </span>
                         </div>
-                        <time className="font-mono tabular-nums text-[11px] text-[#847896]">
+                        <time className="font-mono tabular-nums text-[11px] text-[#A89CBD]">
                           {formatRelativeTime(item.timestamp)}
                         </time>
                       </div>
@@ -673,7 +681,7 @@ export function DashboardView({
             className="fixed inset-0 z-50 flex justify-end"
             role="dialog"
             aria-modal="true"
-            aria-label={`Quick peek ${peekItem.title}`}
+            aria-labelledby="peek-drawer-title"
           >
             <motion.div
               initial={{ opacity: 0 }}
@@ -693,13 +701,13 @@ export function DashboardView({
               <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <ReportTypeBadge type={peekItem.type} />
-                  <span className="font-mono text-xs text-[#9C90AD]">{peekItem.id}</span>
+                  <span className="font-mono text-xs text-[#B8ADC7]">{peekItem.id}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setPeekItemId(null)}
                   aria-label="Close preview"
-                  className="p-2 rounded-xl text-[#9C90AD] hover:text-white hover:bg-white/[0.06]"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#B8ADC7] hover:text-white hover:bg-white/[0.06]"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -717,7 +725,10 @@ export function DashboardView({
                 <div className="p-6 space-y-5">
                   <div className="space-y-2">
                     <StatusBadge status={peekItem.status} size="xs" />
-                    <h3 className="text-xl font-bold text-[#F7F4FB] leading-snug">
+                    <h3
+                      id="peek-drawer-title"
+                      className="text-xl font-bold text-[#F7F4FB] leading-snug"
+                    >
                       {peekItem.title}
                     </h3>
                     <p className="text-xs sm:text-sm text-[#C8BED8] leading-relaxed">
@@ -727,21 +738,21 @@ export function DashboardView({
 
                   <dl className="grid grid-cols-2 gap-3.5 pt-4 border-t border-white/[0.08] text-xs">
                     <div>
-                      <dt className="text-[#847896]">Location</dt>
+                      <dt className="text-[#A89CBD]">Location</dt>
                       <dd className="text-[#F7F4FB] font-medium mt-0.5">{peekItem.location}</dd>
                     </div>
                     <div>
-                      <dt className="text-[#847896]">Timestamp</dt>
+                      <dt className="text-[#A89CBD]">Timestamp</dt>
                       <dd className="font-mono text-[#F7F4FB] mt-0.5">
                         {formatDateTime(peekItem.timestamp)}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[#847896]">Color</dt>
+                      <dt className="text-[#A89CBD]">Color</dt>
                       <dd className="text-[#F7F4FB] mt-0.5">{peekItem.color}</dd>
                     </div>
                     <div>
-                      <dt className="text-[#847896]">Material</dt>
+                      <dt className="text-[#A89CBD]">Material</dt>
                       <dd className="text-[#F7F4FB] mt-0.5">
                         {peekItem.extractedAttributes.material}
                       </dd>

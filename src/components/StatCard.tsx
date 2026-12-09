@@ -33,6 +33,7 @@ export function StatCard({
   return (
     <Tag
       type={onClick ? 'button' : undefined}
+      aria-pressed={onClick ? active : undefined}
       onClick={onClick}
       whileHover={onClick ? { y: -2 } : undefined}
       whileTap={onClick ? { scale: 0.985 } : undefined}

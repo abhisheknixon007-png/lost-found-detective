@@ -210,30 +210,30 @@ export function CaseDetailView({
 
             <dl className="grid grid-cols-2 gap-4 pt-5 border-t border-white/[0.08] text-xs">
               <div>
-                <dt className="text-[#847896]">Location</dt>
+                <dt className="text-[#A89CBD]">Location</dt>
                 <dd className="text-[#F7F4FB] font-medium mt-1">{item.location}</dd>
               </div>
               <div>
-                <dt className="text-[#847896]">Incident Time</dt>
+                <dt className="text-[#A89CBD]">Incident Time</dt>
                 <dd className="font-mono tabular-nums text-[#F7F4FB] mt-1">
                   {formatDateTime(item.timestamp)}
                 </dd>
               </div>
               <div>
-                <dt className="text-[#847896]">Primary Color</dt>
+                <dt className="text-[#A89CBD]">Primary Color</dt>
                 <dd className="text-[#F7F4FB] mt-1">{item.color}</dd>
               </div>
               <div>
-                <dt className="text-[#847896]">Brand / Marks</dt>
+                <dt className="text-[#A89CBD]">Brand / Marks</dt>
                 <dd className="text-[#F7F4FB] mt-1">{item.brandOrMarks || '—'}</dd>
               </div>
               <div>
-                <dt className="text-[#847896]">Reported By</dt>
+                <dt className="text-[#A89CBD]">Reported By</dt>
                 <dd className="text-[#F7F4FB] mt-1">{item.reporterName}</dd>
               </div>
               <div>
-                <dt className="text-[#847896]">Contact</dt>
-                <dd className="text-[#B8ADC7] mt-1 truncate">{item.reporterContact}</dd>
+                <dt className="text-[#A89CBD]">Contact</dt>
+                <dd className="text-[#C5BAD6] mt-1 truncate">{item.reporterContact}</dd>
               </div>
             </dl>
 
@@ -249,16 +249,16 @@ export function CaseDetailView({
 
             <div className="pt-5 border-t border-white/[0.08] space-y-3">
               <p className="section-kicker text-[#FFC107]">Gemini Extracted Attributes</p>
-              <p className="text-xs text-[#B8ADC7] leading-relaxed">
+              <p className="text-xs text-[#C5BAD6] leading-relaxed">
                 {item.extractedAttributes.summary}
               </p>
               <dl className="grid grid-cols-2 gap-3 text-xs">
                 <div>
-                  <dt className="text-[#847896]">Material</dt>
+                  <dt className="text-[#A89CBD]">Material</dt>
                   <dd className="text-[#F7F4FB] mt-0.5">{item.extractedAttributes.material}</dd>
                 </div>
                 <div>
-                  <dt className="text-[#847896]">Brand Detected</dt>
+                  <dt className="text-[#A89CBD]">Brand Detected</dt>
                   <dd className="text-[#F7F4FB] mt-0.5">{item.extractedAttributes.brand}</dd>
                 </div>
               </dl>
@@ -324,6 +324,7 @@ export function CaseDetailView({
                           <motion.button
                             key={zone}
                             type="button"
+                            aria-pressed={active}
                             whileHover={{ y: -1 }}
                             whileTap={{ scale: 0.99 }}
                             onClick={() => setPickupLocation(zone)}
@@ -424,7 +425,7 @@ export function CaseDetailView({
                       value={handoverNotes}
                       onChange={(e) => setHandoverNotes(e.target.value)}
                       placeholder="e.g., Bring photo ID and reference match ID at reception."
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D]"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#9E91B5]"
                     />
                   </div>
 

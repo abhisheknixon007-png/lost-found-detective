@@ -29,7 +29,11 @@ export function Timeline({ currentStatus, events }: TimelineProps) {
           const isCurrent = idx === activeIndex && currentStatus !== 'Recovered';
 
           return (
-            <li key={stage.status} className="relative flex md:flex-col items-start md:items-stretch gap-3 md:gap-2.5">
+            <li
+              key={stage.status}
+              aria-current={isCurrent ? 'step' : undefined}
+              className="relative flex md:flex-col items-start md:items-stretch gap-3 md:gap-2.5"
+            >
               <div className="flex md:items-center flex-col md:flex-row items-center shrink-0">
                 <div
                   className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-mono tabular-nums font-bold transition-all duration-300 ${
@@ -37,7 +41,7 @@ export function Timeline({ currentStatus, events }: TimelineProps) {
                       ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300'
                       : isCurrent
                       ? 'text-[#120916] shadow-[0_0_20px_rgba(255,94,126,0.45)]'
-                      : 'bg-[#0F0A17] border border-white/[0.1] text-[#847896]'
+                      : 'bg-[#0F0A17] border border-white/[0.1] text-[#A89CBD]'
                   }`}
                   style={
                     isCurrent
@@ -69,7 +73,7 @@ export function Timeline({ currentStatus, events }: TimelineProps) {
                       ? 'gradient-text'
                       : isCompleted
                       ? 'text-emerald-300'
-                      : 'text-[#847896]'
+                      : 'text-[#A89CBD]'
                   }`}
                 >
                   {stage.status}
@@ -97,9 +101,9 @@ export function Timeline({ currentStatus, events }: TimelineProps) {
               >
                 <div className="min-w-0 space-y-0.5">
                   <p className="text-sm font-medium text-[#F7F4FB]">{ev.title}</p>
-                  <p className="text-xs text-[#9C90AD] leading-relaxed">{ev.detail}</p>
+                  <p className="text-xs text-[#B8ADC7] leading-relaxed">{ev.detail}</p>
                 </div>
-                <time className="font-mono tabular-nums text-[11px] text-[#847896] whitespace-nowrap shrink-0">
+                <time className="font-mono tabular-nums text-[11px] text-[#A89CBD] whitespace-nowrap shrink-0">
                   {formatDateTime(ev.timestamp)}
                 </time>
               </li>

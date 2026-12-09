@@ -58,7 +58,7 @@ export function MatchCard({
             {match.id}
           </span>
           <StatusBadge status={lostItem.status} size="xs" />
-          <span className="text-xs font-mono tabular-nums text-[#847896]">
+          <span className="text-xs font-mono tabular-nums text-[#A89CBD]">
             Matched {formatRelativeTime(match.createdAt)}
           </span>
         </div>
@@ -121,7 +121,7 @@ export function MatchCard({
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex items-center gap-2">
               <ReportTypeBadge type="lost" />
-              <span className="font-mono tabular-nums text-[11px] text-[#847896]">
+              <span className="font-mono tabular-nums text-[11px] text-[#A89CBD]">
                 {lostItem.id}
               </span>
             </div>
@@ -129,10 +129,10 @@ export function MatchCard({
               {lostItem.title}
             </h3>
             <p className="flex items-center gap-1 text-xs text-[#9C90AD] truncate">
-              <MapPin className="w-3 h-3 shrink-0 text-[#847896]" aria-hidden="true" />
+              <MapPin className="w-3 h-3 shrink-0 text-[#A89CBD]" aria-hidden="true" />
               <span className="truncate">{lostItem.location}</span>
             </p>
-            <p className="text-[11px] text-[#847896]">Owner: {lostItem.reporterName}</p>
+            <p className="text-[11px] text-[#A89CBD]">Owner: {lostItem.reporterName}</p>
           </div>
         </button>
 
@@ -159,7 +159,7 @@ export function MatchCard({
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex items-center gap-2">
               <ReportTypeBadge type="found" />
-              <span className="font-mono tabular-nums text-[11px] text-[#847896]">
+              <span className="font-mono tabular-nums text-[11px] text-[#A89CBD]">
                 {foundItem.id}
               </span>
             </div>
@@ -167,10 +167,10 @@ export function MatchCard({
               {foundItem.title}
             </h3>
             <p className="flex items-center gap-1 text-xs text-[#9C90AD] truncate">
-              <MapPin className="w-3 h-3 shrink-0 text-[#847896]" aria-hidden="true" />
+              <MapPin className="w-3 h-3 shrink-0 text-[#A89CBD]" aria-hidden="true" />
               <span className="truncate">{foundItem.location}</span>
             </p>
-            <p className="text-[11px] text-[#847896]">Finder: {foundItem.reporterName}</p>
+            <p className="text-[11px] text-[#A89CBD]">Finder: {foundItem.reporterName}</p>
           </div>
         </button>
       </div>
@@ -260,7 +260,7 @@ export function MatchCard({
                         ))}
                       </ul>
                     ) : (
-                      <p className="text-[#847896]">No conflicting attributes detected.</p>
+                      <p className="text-[#A89CBD]">No conflicting attributes detected.</p>
                     )}
                   </div>
                 </div>

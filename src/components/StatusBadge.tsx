@@ -11,6 +11,7 @@ import {
   Watch,
 } from 'lucide-react';
 import { CaseStatus, ItemCategory, ReportType } from '../types';
+import { isSafeImageUrl } from '../utils/security';
 
 export type BadgeStatus = CaseStatus | 'Closed';
 
@@ -136,8 +137,9 @@ export function ItemMediaFrame({
   roundedClass = '',
 }: ItemMediaFrameProps) {
   const [imgError, setImgError] = useState(false);
+  const safePhoto = isSafeImageUrl(photoUrl);
 
-  if (photoUrl && !imgError) {
+  if (safePhoto && photoUrl && !imgError) {
     return (
       <div
         className={`relative w-full ${aspectClass} ${roundedClass} overflow-hidden bg-[#0F0A17]`}
