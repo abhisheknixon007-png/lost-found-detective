@@ -1,0 +1,801 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Calendar,
+  Check,
+  Lock,
+  MapPin,
+  ScanSearch,
+  Sparkles,
+  Upload,
+  X,
+} from 'lucide-react';
+import { ITEM_CATEGORIES } from '../data/demoData';
+import { analyzeItemWithGemini } from '../services/api';
+import { ExtractedAttributes, ItemCategory, ReportType } from '../types';
+import { formatDateTime, toLocalDateTimeInputValue } from '../utils/format';
+import { ErrorRetryBanner, SkeletonLoader } from './SkeletonLoader';
+import { ItemMediaFrame, ReportTypeBadge, StatusBadge } from './StatusBadge';
+
+export interface NewReportDraft {
+  type: ReportType;
+  category: ItemCategory;
+  description: string;
+  color: string;
+  brandOrMarks: string;
+  privateDetails?: string;
+  location: string;
+  timestamp: string;
+  reporterName: string;
+  reporterContact: string;
+  photoUrl?: string;
+  extractedAttributes: ExtractedAttributes;
+}
+
+interface ReportItemViewProps {
+  onSubmitReport: (draft: NewReportDraft) => Promise<void>;
+  initialPreset?: 'lost-keys' | 'lost-phone' | 'found-umbrella' | null;
+  onClearPreset?: () => void;
+}
+
+export function ReportItemView({
+  onSubmitReport,
+  initialPreset,
+  onClearPreset,
+}: ReportItemViewProps) {
+  const [step, setStep] = useState<1 | 2>(1);
+  const [type, setType] = useState<ReportType>('lost');
+  const [category, setCategory] = useState<ItemCategory>('Keys');
+  const [color, setColor] = useState('');
+  const [brandOrMarks, setBrandOrMarks] = useState('');
+  const [location, setLocation] = useState('');
+  const [timestamp, setTimestamp] = useState(() => toLocalDateTimeInputValue());
+  const [reporterName, setReporterName] = useState('');
+  const [reporterContact, setReporterContact] = useState('');
+
+  const [description, setDescription] = useState('');
+  const [privateDetails, setPrivateDetails] = useState('');
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
+  const [photoMimeType, setPhotoMimeType] = useState<string | undefined>(undefined);
+
+  const [extracted, setExtracted] = useState<ExtractedAttributes | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (initialPreset) {
+      applyPreset(initialPreset);
+      onClearPreset?.();
+    }
+  }, [initialPreset]);
+
+  function applyPreset(preset: 'lost-keys' | 'lost-phone' | 'found-umbrella') {
+    setErrorMsg(null);
+    setExtracted(null);
+    setPhotoDataUrl(undefined);
+    setPhotoMimeType(undefined);
+    if (preset === 'lost-keys') {
+      setType('lost');
+      setCategory('Keys');
+      setColor('Tan Leather & Matte Black');
+      setBrandOrMarks('Braided tan leather strap, brass clasp, 3-button matte black Subaru fob');
+      setLocation('Northside Park — South Walking Path');
+      setTimestamp(toLocalDateTimeInputValue(new Date(Date.now() - 2.5 * 3600 * 1000)));
+      setReporterName('Alex Rivera');
+      setReporterContact('alex.rivera@example.com');
+      setDescription(
+        'Dropped my Subaru car key fob and three house keys clipped to a braided tan leather keychain while walking my dog near the granite benches at Northside Park this afternoon.'
+      );
+      setPrivateDetails('');
+    } else if (preset === 'lost-phone') {
+      setType('lost');
+      setCategory('Phone');
+      setColor('Sage Green & Dark Titanium');
+      setBrandOrMarks('Matte sage MagSafe silicone case, tiny chip on bottom-left screen protector');
+      setLocation('Bistro Terrazzo, Civic Plaza');
+      setTimestamp(toLocalDateTimeInputValue(new Date(Date.now() - 3.3 * 3600 * 1000)));
+      setReporterName('Samira Okafor');
+      setReporterContact('samira.okafor@example.com');
+      setDescription(
+        'Left my dark titanium iPhone Pro in a muted sage green silicone MagSafe case on the coffee counter at Bistro Terrazzo near Civic Plaza.'
+      );
+      setPrivateDetails('');
+    } else {
+      setType('found');
+      setCategory('Umbrella');
+      setColor('Matte Black & Cedar Wood');
+      setBrandOrMarks('Curved cedar wood crook handle, brass collar ring, woven black wrist strap');
+      setLocation('Riverfront Ferry Terminal — Pier 3 Bench');
+      setTimestamp(toLocalDateTimeInputValue(new Date(Date.now() - 5.2 * 3600 * 1000)));
+      setReporterName('Daniel Cho');
+      setReporterContact('daniel.cho@example.com');
+      setDescription(
+        'Found a matte black compact automatic folding umbrella with a curved natural cedar handle and small brass collar ring left on the sheltered bench at Riverfront Ferry Pier 3.'
+      );
+      setPrivateDetails(
+        'Inside canopy has a small silver stitched tailor tag reading "C.L. 2024". Automatic button has a faint scratch.'
+      );
+    }
+    setStep(2);
+  }
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setErrorMsg('Please select a valid image file (JPG, PNG, or WebP).');
+      return;
+    }
+    if (file.size > 6 * 1024 * 1024) {
+      setErrorMsg('Image file must be smaller than 6 MB.');
+      return;
+    }
+    setErrorMsg(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setPhotoDataUrl(reader.result);
+        setPhotoMimeType(file.type);
+        setExtracted(null);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function handleNextStep() {
+    if (!location.trim()) {
+      setErrorMsg('Please enter the location where the item was lost or found before continuing.');
+      return;
+    }
+    setErrorMsg(null);
+    setStep(2);
+  }
+
+  async function runGeminiExtraction() {
+    if (!description.trim() && !photoDataUrl) {
+      setErrorMsg('Add a description or upload a photo before running Gemini analysis.');
+      return;
+    }
+    setAnalyzing(true);
+    setErrorMsg(null);
+    try {
+      const attrs = await analyzeItemWithGemini({
+        type,
+        category,
+        description,
+        color,
+        brandOrMarks,
+        location,
+        timestamp,
+        imageBase64: photoDataUrl,
+        imageMimeType: photoMimeType,
+      });
+      setExtracted(attrs);
+      if (!color.trim() && attrs.color) setColor(attrs.color);
+      const matchedCat = ITEM_CATEGORIES.find(
+        (c) => c.toLowerCase() === attrs.category.toLowerCase()
+      );
+      if (matchedCat) setCategory(matchedCat);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to analyze item with Gemini.');
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!location.trim()) {
+      setStep(1);
+      setErrorMsg('Location is required to file a report.');
+      return;
+    }
+    if (!description.trim() && !photoDataUrl) {
+      setErrorMsg('Please enter an item description or upload a photo.');
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMsg(null);
+
+    try {
+      let finalAttributes = extracted;
+      if (!finalAttributes) {
+        try {
+          finalAttributes = await analyzeItemWithGemini({
+            type,
+            category,
+            description,
+            color,
+            brandOrMarks,
+            location,
+            timestamp,
+            imageBase64: photoDataUrl,
+            imageMimeType: photoMimeType,
+          });
+          setExtracted(finalAttributes);
+        } catch (err) {
+          // Allow submitting with manual details while keeping error transparent
+          finalAttributes = {
+            conciseTitle: `${color ? `${color} ` : ''}${category}`.trim(),
+            category,
+            color: color || 'Unspecified',
+            material: 'Unspecified',
+            brand: brandOrMarks || 'Unspecified',
+            distinguishingFeatures: brandOrMarks
+              ? brandOrMarks
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+              : ['Filed manually (pending Gemini extraction)'],
+            summary: description.slice(0, 140),
+          };
+          setErrorMsg(
+            err instanceof Error
+              ? `${err.message} Saved with manual details.`
+              : 'Gemini extraction failed; saved with manual details.'
+          );
+        }
+      }
+
+      const isoTimestamp = timestamp
+        ? new Date(timestamp).toISOString()
+        : new Date().toISOString();
+
+      await onSubmitReport({
+        type,
+        category,
+        description: description.trim() || `${category} reported at ${location}`,
+        color: color.trim() || finalAttributes.color,
+        brandOrMarks: brandOrMarks.trim() || finalAttributes.brand,
+        privateDetails:
+          type === 'found' && privateDetails.trim() ? privateDetails.trim() : undefined,
+        location: location.trim(),
+        timestamp: isoTimestamp,
+        reporterName: reporterName.trim() || 'Anonymous Reporter',
+        reporterContact: reporterContact.trim() || 'Not provided',
+        photoUrl: photoDataUrl,
+        extractedAttributes: finalAttributes,
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to file report.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const livePreviewTitle =
+    extracted?.conciseTitle ||
+    (color.trim() ? `${color.trim()} ${category}` : `Untitled ${category}`);
+
+  const previewTimestamp = timestamp
+    ? formatDateTime(new Date(timestamp).toISOString())
+    : 'Just now';
+
+  return (
+    <div className="space-y-8">
+      {/* Page Title */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="space-y-1.5">
+          <p className="section-kicker">Intake Workflow</p>
+          <h1 className="font-display-italic text-3xl sm:text-4xl text-[#F7F4FB]">
+            Report a <span className="gradient-text">Lost or Found Item</span>
+          </h1>
+          <p className="text-sm text-[#B8ADC7]">
+            Complete two quick steps. Gemini extracts structured features and scans opposite-type cases immediately.
+          </p>
+        </div>
+
+        {/* Quick Fill Presets */}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="section-kicker text-[10px] mr-1">Demo Fill:</span>
+          <button
+            type="button"
+            onClick={() => applyPreset('lost-keys')}
+            className="px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-[#FFD65B] font-medium transition-colors"
+          >
+            Lost Keys
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset('lost-phone')}
+            className="px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-[#FFD65B] font-medium transition-colors"
+          >
+            Lost Phone
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset('found-umbrella')}
+            className="px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-[#FFD65B] font-medium transition-colors"
+          >
+            Found Umbrella
+          </button>
+        </div>
+      </div>
+
+      {/* Two-Column Layout: Left Two-Step Form (7 cols) + Right Live Preview Card (5 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <form
+          onSubmit={handleSubmit}
+          className="lg:col-span-7 detective-card p-6 sm:p-7 space-y-6"
+        >
+          {/* Stepper Header */}
+          <div className="flex items-center gap-3 pb-5 border-b border-white/[0.08]">
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              className="flex items-center gap-2.5 text-left group"
+            >
+              <span
+                className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-mono font-bold transition-all ${
+                  step === 1
+                    ? 'text-[#120916]'
+                    : 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-300'
+                }`}
+                style={step === 1 ? { background: 'var(--accent-gradient)' } : undefined}
+              >
+                {step > 1 ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : '1'}
+              </span>
+              <div>
+                <span className="block text-[10px] uppercase tracking-widest text-[#847896]">
+                  Step 1 of 2
+                </span>
+                <span
+                  className={`text-xs font-semibold ${
+                    step === 1 ? 'text-[#F7F4FB]' : 'text-[#B8ADC7] group-hover:text-white'
+                  }`}
+                >
+                  Type &amp; Basics
+                </span>
+              </div>
+            </button>
+
+            <div className="h-px flex-1 bg-white/[0.1]" aria-hidden="true" />
+
+            <button
+              type="button"
+              onClick={handleNextStep}
+              className="flex items-center gap-2.5 text-left group"
+            >
+              <span
+                className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-mono font-bold transition-all ${
+                  step === 2
+                    ? 'text-[#120916]'
+                    : 'bg-[#0F0A17] border border-white/[0.12] text-[#847896]'
+                }`}
+                style={step === 2 ? { background: 'var(--accent-gradient)' } : undefined}
+              >
+                2
+              </span>
+              <div>
+                <span className="block text-[10px] uppercase tracking-widest text-[#847896]">
+                  Step 2 of 2
+                </span>
+                <span
+                  className={`text-xs font-semibold ${
+                    step === 2 ? 'text-[#F7F4FB]' : 'text-[#847896] group-hover:text-white'
+                  }`}
+                >
+                  Details &amp; Photo
+                </span>
+              </div>
+            </button>
+          </div>
+
+          {errorMsg && (
+            <ErrorRetryBanner
+              message={errorMsg}
+              onRetry={step === 2 ? runGeminiExtraction : undefined}
+            />
+          )}
+
+          {step === 1 ? (
+            <div className="space-y-5">
+              {/* Report Type Cards */}
+              <div className="space-y-2">
+                <span className="section-kicker block">Report Type</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {(
+                    [
+                      {
+                        val: 'lost' as const,
+                        title: 'I Lost an Item',
+                        desc: 'Search custody records & verify ownership',
+                      },
+                      {
+                        val: 'found' as const,
+                        title: 'I Found an Item',
+                        desc: 'Log evidence & match with its owner',
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const active = type === opt.val;
+                    return (
+                      <button
+                        key={opt.val}
+                        type="button"
+                        onClick={() => setType(opt.val)}
+                        className={`p-4 rounded-2xl border text-left transition-all ${
+                          active
+                            ? opt.val === 'lost'
+                              ? 'bg-[#FF5E7E]/12 border-[#FF5E7E]/50 shadow-[0_0_24px_-8px_rgba(255,94,126,0.45)]'
+                              : 'bg-[#FFC107]/12 border-[#FFC107]/50 shadow-[0_0_24px_-8px_rgba(255,193,7,0.4)]'
+                            : 'bg-[#0F0A17] border-white/[0.08] hover:border-white/[0.16]'
+                        }`}
+                      >
+                        <ReportTypeBadge type={opt.val} />
+                        <p className="text-sm font-bold text-[#F7F4FB] mt-2">{opt.title}</p>
+                        <p className="text-xs text-[#9C90AD] mt-0.5">{opt.desc}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="wizard-category" className="block text-xs font-semibold text-[#D6CCE4] mb-1.5">
+                    Item Category
+                  </label>
+                  <select
+                    id="wizard-category"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value as ItemCategory)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] focus:border-[#FF5E7E]/60"
+                  >
+                    {ITEM_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="wizard-color" className="block text-xs font-semibold text-[#D6CCE4] mb-1.5">
+                    Primary Color
+                  </label>
+                  <input
+                    id="wizard-color"
+                    type="text"
+                    value={color}
+                    onChange={(e) => setColor(e.target.value)}
+                    placeholder="e.g., Sage green, Dark espresso"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="wizard-location" className="block text-xs font-semibold text-[#D6CCE4] mb-1.5">
+                    Location *
+                  </label>
+                  <input
+                    id="wizard-location"
+                    type="text"
+                    required
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    placeholder="e.g., Northside Park, Central Station"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="wizard-time" className="block text-xs font-semibold text-[#D6CCE4] mb-1.5">
+                    Date &amp; Time
+                  </label>
+                  <input
+                    id="wizard-time"
+                    type="datetime-local"
+                    value={timestamp}
+                    onChange={(e) => setTimestamp(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-xs font-mono text-[#F7F4FB] focus:border-[#FF5E7E]/60"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="wizard-brand" className="block text-xs font-semibold text-[#D6CCE4] mb-1.5">
+                  Brand / Unique Marks
+                </label>
+                <input
+                  id="wizard-brand"
+                  type="text"
+                  value={brandOrMarks}
+                  onChange={(e) => setBrandOrMarks(e.target.value)}
+                  placeholder="e.g., Yellow enamel pin, mountain sticker, brass clasp"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-white/[0.07]">
+                <div>
+                  <label htmlFor="wizard-name" className="block text-xs font-semibold text-[#D6CCE4] mb-1.5">
+                    Your Name
+                  </label>
+                  <input
+                    id="wizard-name"
+                    type="text"
+                    value={reporterName}
+                    onChange={(e) => setReporterName(e.target.value)}
+                    placeholder="Alex Rivera"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="wizard-contact" className="block text-xs font-semibold text-[#D6CCE4] mb-1.5">
+                    Contact Email
+                  </label>
+                  <input
+                    id="wizard-contact"
+                    type="email"
+                    value={reporterContact}
+                    onChange={(e) => setReporterContact(e.target.value)}
+                    placeholder="alex@example.com"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-3">
+                <button
+                  type="button"
+                  onClick={handleNextStep}
+                  className="gradient-btn inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs"
+                >
+                  <span>Continue to Details &amp; Photo</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {/* Description */}
+              <div>
+                <label htmlFor="wizard-description" className="block text-xs font-semibold text-[#D6CCE4] mb-1.5">
+                  Detailed Description *
+                </label>
+                <textarea
+                  id="wizard-description"
+                  rows={4}
+                  required
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Describe where it was last seen or found, visible wear, materials, and context..."
+                  className="w-full px-3.5 py-3 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60 resize-none"
+                />
+              </div>
+
+              {/* Sealed Custody Details for Found items */}
+              {type === 'found' && (
+                <div className="p-4 rounded-2xl bg-[#0F0A17] border border-[#FFC107]/25 space-y-2">
+                  <label
+                    htmlFor="wizard-private"
+                    className="flex items-center gap-2 text-xs font-semibold text-[#FFD65B]"
+                  >
+                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Sealed Custody Details (Hidden from Claimants)</span>
+                  </label>
+                  <p className="text-[11px] text-[#9C90AD]">
+                    Only the Gemini verification agent can see these details to verify the true owner.
+                  </p>
+                  <textarea
+                    id="wizard-private"
+                    rows={2}
+                    value={privateDetails}
+                    onChange={(e) => setPrivateDetails(e.target.value)}
+                    placeholder="e.g., Engravings inside, pocket contents, lockscreen image, hidden tags..."
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#130E1C] border border-white/[0.08] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FFC107]/60 resize-none"
+                  />
+                </div>
+              )}
+
+              {/* Photo Upload */}
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-[#D6CCE4]">
+                  Item Photo (Optional — analyzed by Gemini vision)
+                </span>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                {photoDataUrl ? (
+                  <div className="flex items-center justify-between gap-4 p-3 rounded-xl bg-[#0F0A17] border border-white/[0.1]">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={photoDataUrl}
+                        alt="Uploaded preview"
+                        className="w-14 h-14 rounded-lg object-cover border border-white/[0.1]"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#F7F4FB]">Photo attached</p>
+                        <p className="text-[11px] text-[#9C90AD]">
+                          Ready for multimodal attribute extraction
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPhotoDataUrl(undefined);
+                        setPhotoMimeType(undefined);
+                        if (fileInputRef.current) fileInputRef.current.value = '';
+                      }}
+                      className="p-2 rounded-lg text-[#9C90AD] hover:text-white hover:bg-white/[0.06]"
+                      aria-label="Remove photo"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full flex flex-col items-center justify-center gap-2 py-7 px-4 rounded-2xl border border-dashed border-white/[0.16] bg-[#0F0A17] hover:border-[#FF5E7E]/50 hover:bg-[#150E20] transition-colors"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-white/[0.05] text-[#FF8CA3] flex items-center justify-center">
+                      <Upload className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    <span className="text-xs font-semibold text-[#F7F4FB]">
+                      Click to upload an item photo
+                    </span>
+                    <span className="text-[11px] text-[#847896]">
+                      JPG, PNG, or WebP · Max 6 MB
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              {/* Gemini Multimodal Extraction Button + Skeleton Loader */}
+              {analyzing ? (
+                <SkeletonLoader
+                  statusMessage={
+                    photoDataUrl
+                      ? 'Analyzing photo and extracting structured attributes...'
+                      : 'Analyzing description and extracting structured attributes...'
+                  }
+                  lines={3}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={runGeminiExtraction}
+                  disabled={submitting}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.12] text-xs font-semibold text-[#F7F4FB] transition-colors disabled:opacity-50"
+                >
+                  <ScanSearch className="w-4 h-4 text-[#FFC107]" aria-hidden="true" />
+                  <span>
+                    {extracted ? 'Re-Analyze with Gemini' : 'Analyze with Gemini AI'}
+                  </span>
+                </button>
+              )}
+
+              {submitting && (
+                <SkeletonLoader
+                  statusMessage="Filing report and scanning opposite-type records for smart matches..."
+                  lines={2}
+                />
+              )}
+
+              {/* Step 2 Navigation Footer */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  disabled={submitting}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-semibold text-[#D6CCE4] transition-colors"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Back to Basics</span>
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={submitting || analyzing}
+                  className="gradient-btn inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs disabled:opacity-60"
+                >
+                  <Sparkles className="w-4 h-4" aria-hidden="true" />
+                  <span>
+                    {submitting
+                      ? 'Submitting & Matching...'
+                      : 'Submit Report & Scan Matches'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+        </form>
+
+        {/* Right Side: Live Item Preview Card */}
+        <aside className="lg:col-span-5 lg:sticky lg:top-24 space-y-4">
+          <div className="detective-card overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-white/[0.07] flex items-center justify-between">
+              <span className="section-kicker">Live Report Preview</span>
+              <StatusBadge status="Reported" size="xs" />
+            </div>
+
+            <ItemMediaFrame
+              photoUrl={photoDataUrl}
+              title={livePreviewTitle}
+              category={category}
+              type={type}
+              aspectClass="aspect-[16/10]"
+            />
+
+            <div className="p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <ReportTypeBadge type={type} />
+                <span className="text-xs text-[#9C90AD]">{category}</span>
+              </div>
+
+              <div>
+                <h2 className="text-lg font-bold text-[#F7F4FB] leading-snug">
+                  {livePreviewTitle}
+                </h2>
+                <p className="text-xs text-[#B8ADC7] mt-1.5 leading-relaxed line-clamp-3">
+                  {description.trim() ||
+                    'Your item description will appear here as you fill out Step 2.'}
+                </p>
+              </div>
+
+              <div className="space-y-2 pt-3 border-t border-white/[0.07] text-xs">
+                <div className="flex items-center gap-2 text-[#C8BED8]">
+                  <MapPin className="w-3.5 h-3.5 text-[#FF8CA3] shrink-0" aria-hidden="true" />
+                  <span className="truncate">{location.trim() || 'Location not set yet'}</span>
+                </div>
+                <div className="flex items-center gap-2 text-[#9C90AD]">
+                  <Calendar className="w-3.5 h-3.5 text-[#FFC107] shrink-0" aria-hidden="true" />
+                  <span className="font-mono tabular-nums">{previewTimestamp}</span>
+                </div>
+              </div>
+
+              <dl className="grid grid-cols-2 gap-3 pt-3 border-t border-white/[0.07] text-xs">
+                <div>
+                  <dt className="text-[#847896]">Color</dt>
+                  <dd className="text-[#F7F4FB] font-medium mt-0.5 truncate">
+                    {color.trim() || extracted?.color || '—'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[#847896]">Brand / Marks</dt>
+                  <dd className="text-[#F7F4FB] font-medium mt-0.5 truncate">
+                    {brandOrMarks.trim() || extracted?.brand || '—'}
+                  </dd>
+                </div>
+              </dl>
+
+              {extracted && (
+                <div className="pt-4 border-t border-white/[0.08] space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="section-kicker text-[#FFC107]">
+                      Gemini Extracted Traits
+                    </span>
+                    <span className="text-[11px] text-emerald-300 font-medium">Ready</span>
+                  </div>
+                  <p className="text-xs text-[#B8ADC7] leading-relaxed">
+                    Material: <strong className="text-[#F7F4FB]">{extracted.material}</strong>
+                  </p>
+                  <ul className="space-y-1 text-xs text-[#C8BED8]">
+                    {extracted.distinguishingFeatures.slice(0, 4).map((feat, idx) => (
+                      <li key={idx} className="leading-snug">
+                        • {feat}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

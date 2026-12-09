@@ -1,0 +1,164 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   Lost & Found Detective — Design Tokens
+   Edit these custom properties to tune palette, radii, spacing, and glows.
+   ========================================================================== */
+:root {
+  /* Base & Surface Palette */
+  --bg-base: #0b0710;
+  --bg-elevated: #130e1c;
+  --bg-surface: #181124;
+  --bg-surface-hover: #211830;
+  --bg-input: #0f0a17;
+
+  /* Borders & Glows */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --glow-accent: 0 0 28px -6px rgba(255, 94, 126, 0.28), 0 0 18px -8px rgba(255, 193, 7, 0.2);
+
+  /* Primary Gradient Accent (Coral/Pink -> Amber/Yellow) */
+  --accent-coral: #ff5e7e;
+  --accent-amber: #ffc107;
+  --accent-gradient: linear-gradient(135deg, #ff5e7e 0%, #ff8f53 52%, #ffc107 100%);
+
+  /* Semantic Status Colors */
+  --status-reported: #60a5fa;     /* Blue */
+  --status-matched: #c084fc;      /* Purple */
+  --status-pending: #fbbf24;      /* Amber */
+  --status-verified: #34d399;     /* Green */
+  --status-closed: #94a3b8;       /* Gray */
+  --status-danger: #fb7185;       /* Rose/Error */
+
+  /* Typography */
+  --text-primary: #f7f4fb;
+  --text-secondary: #b8adc7;
+  --text-muted: #847896;
+
+  /* Radii & Spacing Scale */
+  --radius-card: 16px;
+  --radius-control: 12px;
+  --radius-pill: 9999px;
+  --space-section: 2rem;
+  --space-card: 1.5rem;
+}
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-base);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    color-scheme: dark;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg-base);
+    background-image:
+      radial-gradient(ellipse 65% 40% at 15% -5%, rgba(255, 94, 126, 0.11), transparent 60%),
+      radial-gradient(ellipse 55% 35% at 88% 0%, rgba(255, 193, 7, 0.08), transparent 60%);
+    background-attachment: fixed;
+    color: var(--text-primary);
+    letter-spacing: 0.005em;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--accent-coral);
+    outline-offset: 2px;
+  }
+}
+
+.font-display-italic {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: -0.02em;
+}
+
+.section-kicker {
+  font-family: var(--font-display);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.gradient-text {
+  background: var(--accent-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.gradient-btn {
+  background: var(--accent-gradient);
+  color: #120916;
+  font-weight: 700;
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), filter 200ms ease, box-shadow 200ms ease;
+}
+
+.gradient-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow: 0 8px 24px -6px rgba(255, 94, 126, 0.45);
+}
+
+.gradient-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.detective-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  transition: border-color 240ms ease, box-shadow 240ms ease, transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.detective-card-interactive:hover {
+  border-color: rgba(255, 94, 126, 0.32);
+  box-shadow: var(--glow-accent);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-base);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2b213b;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3f3157;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
