@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 
 interface StatCardProps {
   label: string;
@@ -6,6 +7,8 @@ interface StatCardProps {
   sublabel: string;
   icon: React.ReactNode;
   accent?: 'coral' | 'blue' | 'purple' | 'emerald' | 'amber';
+  active?: boolean;
+  onClick?: () => void;
 }
 
 const ACCENT_STYLES: Record<NonNullable<StatCardProps['accent']>, string> = {
@@ -22,9 +25,26 @@ export function StatCard({
   sublabel,
   icon,
   accent = 'coral',
+  active = false,
+  onClick,
 }: StatCardProps) {
+  const Tag = onClick ? motion.button : motion.div;
+
   return (
-    <div className="detective-card detective-card-interactive p-5 flex flex-col justify-between gap-4">
+    <Tag
+      type={onClick ? 'button' : undefined}
+      onClick={onClick}
+      whileHover={onClick ? { y: -2 } : undefined}
+      whileTap={onClick ? { scale: 0.985 } : undefined}
+      transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+      className={`w-full text-left detective-card detective-card-interactive p-5 flex flex-col justify-between gap-4 ${
+        onClick ? 'cursor-pointer' : ''
+      } ${
+        active
+          ? 'border-[#FF5E7E]/60 bg-[#1B1228] shadow-[0_0_28px_-8px_rgba(255,94,126,0.45)]'
+          : ''
+      }`}
+    >
       <div className="flex items-start justify-between gap-3">
         <span className="section-kicker leading-tight">{label}</span>
         <div
@@ -39,8 +59,15 @@ export function StatCard({
         <p className="text-3xl font-bold font-mono tabular-nums text-[#F7F4FB] tracking-tight">
           {value}
         </p>
-        <p className="mt-1 text-xs text-[#9C90AD]">{sublabel}</p>
+        <p className="mt-1 text-xs text-[#9C90AD] flex items-center justify-between gap-2">
+          <span>{sublabel}</span>
+          {active && (
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#FFC107]">
+              Filtered
+            </span>
+          )}
+        </p>
       </div>
-    </div>
+    </Tag>
   );
 }

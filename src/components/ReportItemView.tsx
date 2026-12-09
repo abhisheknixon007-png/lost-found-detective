@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   ArrowRight,
   Calendar,
   Check,
+  ImagePlus,
   Lock,
   MapPin,
   ScanSearch,
@@ -16,7 +18,12 @@ import { analyzeItemWithGemini } from '../services/api';
 import { ExtractedAttributes, ItemCategory, ReportType } from '../types';
 import { formatDateTime, toLocalDateTimeInputValue } from '../utils/format';
 import { ErrorRetryBanner, SkeletonLoader } from './SkeletonLoader';
-import { ItemMediaFrame, ReportTypeBadge, StatusBadge } from './StatusBadge';
+import {
+  CategoryIcon,
+  ItemMediaFrame,
+  ReportTypeBadge,
+  StatusBadge,
+} from './StatusBadge';
 
 export interface NewReportDraft {
   type: ReportType;
@@ -32,6 +39,24 @@ export interface NewReportDraft {
   photoUrl?: string;
   extractedAttributes: ExtractedAttributes;
 }
+
+const SAMPLE_PHOTOS = [
+  {
+    label: 'Car Keys',
+    url: '/src/assets/images/item_car_keys_1796799230306.jpg',
+    category: 'Keys' as ItemCategory,
+  },
+  {
+    label: 'Sage Phone',
+    url: '/src/assets/images/item_smartphone_case_1796799230638.jpg',
+    category: 'Phone' as ItemCategory,
+  },
+  {
+    label: 'Leather Wallet',
+    url: '/src/assets/images/item_leather_wallet_1796799229124.jpg',
+    category: 'Wallet' as ItemCategory,
+  },
+];
 
 interface ReportItemViewProps {
   onSubmitReport: (draft: NewReportDraft) => Promise<void>;
@@ -58,6 +83,7 @@ export function ReportItemView({
   const [privateDetails, setPrivateDetails] = useState('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
   const [photoMimeType, setPhotoMimeType] = useState<string | undefined>(undefined);
+  const [isDragging, setIsDragging] = useState(false);
 
   const [extracted, setExtracted] = useState<ExtractedAttributes | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
@@ -122,9 +148,7 @@ export function ReportItemView({
     setStep(2);
   }
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  function processImageFile(file: File) {
     if (!file.type.startsWith('image/')) {
       setErrorMsg('Please select a valid image file (JPG, PNG, or WebP).');
       return;
@@ -143,6 +167,38 @@ export function ReportItemView({
       }
     };
     reader.readAsDataURL(file);
+  }
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) processImageFile(file);
+  }
+
+  function handleDrop(e: React.DragEvent) {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) processImageFile(file);
+  }
+
+  async function attachSamplePhoto(url: string, cat: ItemCategory) {
+    setErrorMsg(null);
+    try {
+      const res = await fetch(url);
+      const blob = await res.blob();
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setPhotoDataUrl(reader.result);
+          setPhotoMimeType(blob.type || 'image/jpeg');
+          setCategory(cat);
+          setExtracted(null);
+        }
+      };
+      reader.readAsDataURL(blob);
+    } catch {
+      setErrorMsg('Could not load sample photo.');
+    }
   }
 
   function handleNextStep() {
@@ -218,7 +274,6 @@ export function ReportItemView({
           });
           setExtracted(finalAttributes);
         } catch (err) {
-          // Allow submitting with manual details while keeping error transparent
           finalAttributes = {
             conciseTitle: `${color ? `${color} ` : ''}${category}`.trim(),
             category,
@@ -275,6 +330,15 @@ export function ReportItemView({
     ? formatDateTime(new Date(timestamp).toISOString())
     : 'Just now';
 
+  const readinessScore = Math.min(
+    100,
+    (location.trim() ? 25 : 0) +
+      (color.trim() ? 15 : 0) +
+      (brandOrMarks.trim() ? 15 : 0) +
+      (description.trim().length > 20 ? 25 : description.trim().length > 0 ? 10 : 0) +
+      (photoDataUrl ? 20 : 0)
+  );
+
   return (
     <div className="space-y-8">
       {/* Page Title */}
@@ -285,7 +349,7 @@ export function ReportItemView({
             Report a <span className="gradient-text">Lost or Found Item</span>
           </h1>
           <p className="text-sm text-[#B8ADC7]">
-            Complete two quick steps. Gemini extracts structured features and scans opposite-type cases immediately.
+            Complete two guided steps with live preview. Drag &amp; drop a photo to test Gemini multimodal analysis.
           </p>
         </div>
 
@@ -316,11 +380,11 @@ export function ReportItemView({
         </div>
       </div>
 
-      {/* Two-Column Layout: Left Two-Step Form (7 cols) + Right Live Preview Card (5 cols) */}
+      {/* Two-Column Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-7 detective-card p-6 sm:p-7 space-y-6"
+          className="lg:col-span-7 detective-card p-6 sm:p-7 space-y-6 overflow-hidden"
         >
           {/* Stepper Header */}
           <div className="flex items-center gap-3 pb-5 border-b border-white/[0.08]">
@@ -332,7 +396,7 @@ export function ReportItemView({
               <span
                 className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-mono font-bold transition-all ${
                   step === 1
-                    ? 'text-[#120916]'
+                    ? 'text-[#120916] shadow-[0_0_16px_rgba(255,94,126,0.45)]'
                     : 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-300'
                 }`}
                 style={step === 1 ? { background: 'var(--accent-gradient)' } : undefined}
@@ -353,7 +417,14 @@ export function ReportItemView({
               </div>
             </button>
 
-            <div className="h-px flex-1 bg-white/[0.1]" aria-hidden="true" />
+            <div className="h-0.5 flex-1 bg-white/[0.08] rounded-full overflow-hidden">
+              <motion.div
+                animate={{ width: step === 2 ? '100%' : '0%' }}
+                transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                className="h-full"
+                style={{ background: 'var(--accent-gradient)' }}
+              />
+            </div>
 
             <button
               type="button"
@@ -363,7 +434,7 @@ export function ReportItemView({
               <span
                 className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-mono font-bold transition-all ${
                   step === 2
-                    ? 'text-[#120916]'
+                    ? 'text-[#120916] shadow-[0_0_16px_rgba(255,94,126,0.45)]'
                     : 'bg-[#0F0A17] border border-white/[0.12] text-[#847896]'
                 }`}
                 style={step === 2 ? { background: 'var(--accent-gradient)' } : undefined}
@@ -392,329 +463,416 @@ export function ReportItemView({
             />
           )}
 
-          {step === 1 ? (
-            <div className="space-y-5">
-              {/* Report Type Cards */}
-              <div className="space-y-2">
-                <span className="section-kicker block">Report Type</span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {(
-                    [
-                      {
-                        val: 'lost' as const,
-                        title: 'I Lost an Item',
-                        desc: 'Search custody records & verify ownership',
-                      },
-                      {
-                        val: 'found' as const,
-                        title: 'I Found an Item',
-                        desc: 'Log evidence & match with its owner',
-                      },
-                    ] as const
-                  ).map((opt) => {
-                    const active = type === opt.val;
-                    return (
-                      <button
-                        key={opt.val}
-                        type="button"
-                        onClick={() => setType(opt.val)}
-                        className={`p-4 rounded-2xl border text-left transition-all ${
-                          active
-                            ? opt.val === 'lost'
-                              ? 'bg-[#FF5E7E]/12 border-[#FF5E7E]/50 shadow-[0_0_24px_-8px_rgba(255,94,126,0.45)]'
-                              : 'bg-[#FFC107]/12 border-[#FFC107]/50 shadow-[0_0_24px_-8px_rgba(255,193,7,0.4)]'
-                            : 'bg-[#0F0A17] border-white/[0.08] hover:border-white/[0.16]'
-                        }`}
-                      >
-                        <ReportTypeBadge type={opt.val} />
-                        <p className="text-sm font-bold text-[#F7F4FB] mt-2">{opt.title}</p>
-                        <p className="text-xs text-[#9C90AD] mt-0.5">{opt.desc}</p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="wizard-category" className="block text-xs font-semibold text-[#D6CCE4] mb-1.5">
-                    Item Category
-                  </label>
-                  <select
-                    id="wizard-category"
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value as ItemCategory)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] focus:border-[#FF5E7E]/60"
-                  >
-                    {ITEM_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="wizard-color" className="block text-xs font-semibold text-[#D6CCE4] mb-1.5">
-                    Primary Color
-                  </label>
-                  <input
-                    id="wizard-color"
-                    type="text"
-                    value={color}
-                    onChange={(e) => setColor(e.target.value)}
-                    placeholder="e.g., Sage green, Dark espresso"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="wizard-location" className="block text-xs font-semibold text-[#D6CCE4] mb-1.5">
-                    Location *
-                  </label>
-                  <input
-                    id="wizard-location"
-                    type="text"
-                    required
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value)}
-                    placeholder="e.g., Northside Park, Central Station"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="wizard-time" className="block text-xs font-semibold text-[#D6CCE4] mb-1.5">
-                    Date &amp; Time
-                  </label>
-                  <input
-                    id="wizard-time"
-                    type="datetime-local"
-                    value={timestamp}
-                    onChange={(e) => setTimestamp(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-xs font-mono text-[#F7F4FB] focus:border-[#FF5E7E]/60"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="wizard-brand" className="block text-xs font-semibold text-[#D6CCE4] mb-1.5">
-                  Brand / Unique Marks
-                </label>
-                <input
-                  id="wizard-brand"
-                  type="text"
-                  value={brandOrMarks}
-                  onChange={(e) => setBrandOrMarks(e.target.value)}
-                  placeholder="e.g., Yellow enamel pin, mountain sticker, brass clasp"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-white/[0.07]">
-                <div>
-                  <label htmlFor="wizard-name" className="block text-xs font-semibold text-[#D6CCE4] mb-1.5">
-                    Your Name
-                  </label>
-                  <input
-                    id="wizard-name"
-                    type="text"
-                    value={reporterName}
-                    onChange={(e) => setReporterName(e.target.value)}
-                    placeholder="Alex Rivera"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="wizard-contact" className="block text-xs font-semibold text-[#D6CCE4] mb-1.5">
-                    Contact Email
-                  </label>
-                  <input
-                    id="wizard-contact"
-                    type="email"
-                    value={reporterContact}
-                    onChange={(e) => setReporterContact(e.target.value)}
-                    placeholder="alex@example.com"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end pt-3">
-                <button
-                  type="button"
-                  onClick={handleNextStep}
-                  className="gradient-btn inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs"
-                >
-                  <span>Continue to Details &amp; Photo</span>
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-5">
-              {/* Description */}
-              <div>
-                <label htmlFor="wizard-description" className="block text-xs font-semibold text-[#D6CCE4] mb-1.5">
-                  Detailed Description *
-                </label>
-                <textarea
-                  id="wizard-description"
-                  rows={4}
-                  required
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Describe where it was last seen or found, visible wear, materials, and context..."
-                  className="w-full px-3.5 py-3 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60 resize-none"
-                />
-              </div>
-
-              {/* Sealed Custody Details for Found items */}
-              {type === 'found' && (
-                <div className="p-4 rounded-2xl bg-[#0F0A17] border border-[#FFC107]/25 space-y-2">
-                  <label
-                    htmlFor="wizard-private"
-                    className="flex items-center gap-2 text-xs font-semibold text-[#FFD65B]"
-                  >
-                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Sealed Custody Details (Hidden from Claimants)</span>
-                  </label>
-                  <p className="text-[11px] text-[#9C90AD]">
-                    Only the Gemini verification agent can see these details to verify the true owner.
-                  </p>
-                  <textarea
-                    id="wizard-private"
-                    rows={2}
-                    value={privateDetails}
-                    onChange={(e) => setPrivateDetails(e.target.value)}
-                    placeholder="e.g., Engravings inside, pocket contents, lockscreen image, hidden tags..."
-                    className="w-full px-3 py-2.5 rounded-xl bg-[#130E1C] border border-white/[0.08] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FFC107]/60 resize-none"
-                  />
-                </div>
-              )}
-
-              {/* Photo Upload */}
-              <div className="space-y-2">
-                <span className="block text-xs font-semibold text-[#D6CCE4]">
-                  Item Photo (Optional — analyzed by Gemini vision)
-                </span>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleFileChange}
-                  className="hidden"
-                />
-                {photoDataUrl ? (
-                  <div className="flex items-center justify-between gap-4 p-3 rounded-xl bg-[#0F0A17] border border-white/[0.1]">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <img
-                        src={photoDataUrl}
-                        alt="Uploaded preview"
-                        className="w-14 h-14 rounded-lg object-cover border border-white/[0.1]"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#F7F4FB]">Photo attached</p>
-                        <p className="text-[11px] text-[#9C90AD]">
-                          Ready for multimodal attribute extraction
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPhotoDataUrl(undefined);
-                        setPhotoMimeType(undefined);
-                        if (fileInputRef.current) fileInputRef.current.value = '';
-                      }}
-                      className="p-2 rounded-lg text-[#9C90AD] hover:text-white hover:bg-white/[0.06]"
-                      aria-label="Remove photo"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
+          <AnimatePresence mode="wait" initial={false}>
+            {step === 1 ? (
+              <motion.div
+                key="step-1"
+                initial={{ opacity: 0, x: -16 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -16 }}
+                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                className="space-y-5"
+              >
+                {/* Report Type Cards */}
+                <div className="space-y-2">
+                  <span className="section-kicker block">Report Type</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {(
+                      [
+                        {
+                          val: 'lost' as const,
+                          title: 'I Lost an Item',
+                          desc: 'Search custody records & verify ownership',
+                        },
+                        {
+                          val: 'found' as const,
+                          title: 'I Found an Item',
+                          desc: 'Log evidence & match with its owner',
+                        },
+                      ] as const
+                    ).map((opt) => {
+                      const active = type === opt.val;
+                      return (
+                        <motion.button
+                          key={opt.val}
+                          type="button"
+                          whileHover={{ y: -2 }}
+                          whileTap={{ scale: 0.985 }}
+                          onClick={() => setType(opt.val)}
+                          className={`p-4 rounded-2xl border text-left transition-all ${
+                            active
+                              ? opt.val === 'lost'
+                                ? 'bg-[#FF5E7E]/12 border-[#FF5E7E]/50 shadow-[0_0_24px_-8px_rgba(255,94,126,0.45)]'
+                                : 'bg-[#FFC107]/12 border-[#FFC107]/50 shadow-[0_0_24px_-8px_rgba(255,193,7,0.4)]'
+                              : 'bg-[#0F0A17] border-white/[0.08] hover:border-white/[0.16]'
+                          }`}
+                        >
+                          <ReportTypeBadge type={opt.val} />
+                          <p className="text-sm font-bold text-[#F7F4FB] mt-2">{opt.title}</p>
+                          <p className="text-xs text-[#9C90AD] mt-0.5">{opt.desc}</p>
+                        </motion.button>
+                      );
+                    })}
                   </div>
+                </div>
+
+                {/* Visual Category Tile Selector */}
+                <div className="space-y-2">
+                  <span className="section-kicker block">Category</span>
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                    {ITEM_CATEGORIES.map((cat) => {
+                      const active = category === cat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setCategory(cat)}
+                          className={`flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl border text-[11px] font-semibold transition-all ${
+                            active
+                              ? 'bg-[#FF5E7E]/15 border-[#FF5E7E]/50 text-[#F7F4FB]'
+                              : 'bg-[#0F0A17] border-white/[0.07] text-[#9C90AD] hover:text-white hover:border-white/[0.16]'
+                          }`}
+                        >
+                          <CategoryIcon
+                            category={cat}
+                            className={`w-4 h-4 ${active ? 'text-[#FFC107]' : 'text-[#847896]'}`}
+                          />
+                          <span className="truncate max-w-full">{cat}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="wizard-location"
+                      className="block text-xs font-semibold text-[#D6CCE4] mb-1.5"
+                    >
+                      Location *
+                    </label>
+                    <input
+                      id="wizard-location"
+                      type="text"
+                      required
+                      value={location}
+                      onChange={(e) => setLocation(e.target.value)}
+                      placeholder="e.g., Northside Park, Central Station"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="wizard-time"
+                      className="block text-xs font-semibold text-[#D6CCE4] mb-1.5"
+                    >
+                      Date &amp; Time
+                    </label>
+                    <input
+                      id="wizard-time"
+                      type="datetime-local"
+                      value={timestamp}
+                      onChange={(e) => setTimestamp(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-xs font-mono text-[#F7F4FB] focus:border-[#FF5E7E]/60"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="wizard-color"
+                      className="block text-xs font-semibold text-[#D6CCE4] mb-1.5"
+                    >
+                      Primary Color
+                    </label>
+                    <input
+                      id="wizard-color"
+                      type="text"
+                      value={color}
+                      onChange={(e) => setColor(e.target.value)}
+                      placeholder="e.g., Sage green, Dark espresso"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="wizard-brand"
+                      className="block text-xs font-semibold text-[#D6CCE4] mb-1.5"
+                    >
+                      Brand / Unique Marks
+                    </label>
+                    <input
+                      id="wizard-brand"
+                      type="text"
+                      value={brandOrMarks}
+                      onChange={(e) => setBrandOrMarks(e.target.value)}
+                      placeholder="e.g., Yellow pin, sticker, brass clasp"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-white/[0.07]">
+                  <div>
+                    <label
+                      htmlFor="wizard-name"
+                      className="block text-xs font-semibold text-[#D6CCE4] mb-1.5"
+                    >
+                      Your Name
+                    </label>
+                    <input
+                      id="wizard-name"
+                      type="text"
+                      value={reporterName}
+                      onChange={(e) => setReporterName(e.target.value)}
+                      placeholder="Alex Rivera"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="wizard-contact"
+                      className="block text-xs font-semibold text-[#D6CCE4] mb-1.5"
+                    >
+                      Contact Email
+                    </label>
+                    <input
+                      id="wizard-contact"
+                      type="email"
+                      value={reporterContact}
+                      onChange={(e) => setReporterContact(e.target.value)}
+                      placeholder="alex@example.com"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-3">
+                  <button
+                    type="button"
+                    onClick={handleNextStep}
+                    className="gradient-btn inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs"
+                  >
+                    <span>Continue to Details &amp; Photo</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="step-2"
+                initial={{ opacity: 0, x: 16 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 16 }}
+                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                className="space-y-5"
+              >
+                {/* Description */}
+                <div>
+                  <label
+                    htmlFor="wizard-description"
+                    className="block text-xs font-semibold text-[#D6CCE4] mb-1.5"
+                  >
+                    Detailed Description *
+                  </label>
+                  <textarea
+                    id="wizard-description"
+                    rows={4}
+                    required
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Describe where it was last seen or found, visible wear, materials, and context..."
+                    className="w-full px-3.5 py-3 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FF5E7E]/60 resize-none"
+                  />
+                </div>
+
+                {/* Sealed Custody Details for Found items */}
+                {type === 'found' && (
+                  <div className="p-4 rounded-2xl bg-[#0F0A17] border border-[#FFC107]/25 space-y-2">
+                    <label
+                      htmlFor="wizard-private"
+                      className="flex items-center gap-2 text-xs font-semibold text-[#FFD65B]"
+                    >
+                      <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Sealed Custody Details (Hidden from Claimants)</span>
+                    </label>
+                    <p className="text-[11px] text-[#9C90AD]">
+                      Only the Gemini verification agent can see these details to verify the true owner.
+                    </p>
+                    <textarea
+                      id="wizard-private"
+                      rows={2}
+                      value={privateDetails}
+                      onChange={(e) => setPrivateDetails(e.target.value)}
+                      placeholder="e.g., Engravings inside, pocket contents, lockscreen image, hidden tags..."
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#130E1C] border border-white/[0.08] text-sm text-[#F7F4FB] placeholder:text-[#6B5F7D] focus:border-[#FFC107]/60 resize-none"
+                    />
+                  </div>
+                )}
+
+                {/* Interactive Drag-and-Drop Photo Upload + Sample Photos */}
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#D6CCE4]">
+                      Item Photo (Drag &amp; Drop or Click — Gemini Vision)
+                    </span>
+                    <div className="flex items-center gap-1.5 text-[11px]">
+                      <ImagePlus className="w-3.5 h-3.5 text-[#847896]" aria-hidden="true" />
+                      <span className="text-[#847896]">Try sample:</span>
+                      {SAMPLE_PHOTOS.map((s) => (
+                        <button
+                          key={s.label}
+                          type="button"
+                          onClick={() => attachSamplePhoto(s.url, s.category)}
+                          className="text-[#FFC107] hover:underline"
+                        >
+                          {s.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleFileChange}
+                    className="hidden"
+                  />
+
+                  {photoDataUrl ? (
+                    <div className="flex items-center justify-between gap-4 p-3 rounded-xl bg-[#0F0A17] border border-[#FF5E7E]/35">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <img
+                          src={photoDataUrl}
+                          alt="Uploaded preview"
+                          className="w-16 h-16 rounded-xl object-cover border border-white/[0.1]"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#F7F4FB]">
+                            Photo attached &amp; ready
+                          </p>
+                          <p className="text-[11px] text-[#9C90AD]">
+                            Click &ldquo;Analyze with Gemini AI&rdquo; below to extract visual clues
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhotoDataUrl(undefined);
+                          setPhotoMimeType(undefined);
+                          if (fileInputRef.current) fileInputRef.current.value = '';
+                        }}
+                        className="p-2 rounded-lg text-[#9C90AD] hover:text-white hover:bg-white/[0.06]"
+                        aria-label="Remove photo"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setIsDragging(true);
+                      }}
+                      onDragLeave={() => setIsDragging(false)}
+                      onDrop={handleDrop}
+                      onClick={() => fileInputRef.current?.click()}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          fileInputRef.current?.click();
+                        }
+                      }}
+                      className={`w-full flex flex-col items-center justify-center gap-2 py-7 px-4 rounded-2xl border-2 border-dashed cursor-pointer transition-all ${
+                        isDragging
+                          ? 'border-[#FF5E7E] bg-[#FF5E7E]/10 shadow-[0_0_28px_-8px_rgba(255,94,126,0.5)] scale-[1.01]'
+                          : 'border-white/[0.15] bg-[#0F0A17] hover:border-[#FF5E7E]/50 hover:bg-[#150E20]'
+                      }`}
+                    >
+                      <div className="w-11 h-11 rounded-xl bg-white/[0.05] text-[#FF8CA3] flex items-center justify-center">
+                        <Upload className="w-5 h-5" aria-hidden="true" />
+                      </div>
+                      <span className="text-xs font-semibold text-[#F7F4FB]">
+                        {isDragging
+                          ? 'Drop photo right here'
+                          : 'Drag & drop a photo here, or click to browse'}
+                      </span>
+                      <span className="text-[11px] text-[#847896]">
+                        JPG, PNG, or WebP · Max 6 MB
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Gemini Multimodal Extraction Button + Skeleton Loader */}
+                {analyzing ? (
+                  <SkeletonLoader
+                    statusMessage={
+                      photoDataUrl
+                        ? 'Analyzing photo and extracting structured attributes...'
+                        : 'Analyzing description and extracting structured attributes...'
+                    }
+                    lines={3}
+                  />
                 ) : (
                   <button
                     type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="w-full flex flex-col items-center justify-center gap-2 py-7 px-4 rounded-2xl border border-dashed border-white/[0.16] bg-[#0F0A17] hover:border-[#FF5E7E]/50 hover:bg-[#150E20] transition-colors"
+                    onClick={runGeminiExtraction}
+                    disabled={submitting}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.12] text-xs font-semibold text-[#F7F4FB] transition-colors disabled:opacity-50"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-white/[0.05] text-[#FF8CA3] flex items-center justify-center">
-                      <Upload className="w-5 h-5" aria-hidden="true" />
-                    </div>
-                    <span className="text-xs font-semibold text-[#F7F4FB]">
-                      Click to upload an item photo
-                    </span>
-                    <span className="text-[11px] text-[#847896]">
-                      JPG, PNG, or WebP · Max 6 MB
+                    <ScanSearch className="w-4 h-4 text-[#FFC107]" aria-hidden="true" />
+                    <span>
+                      {extracted ? 'Re-Analyze with Gemini' : 'Analyze with Gemini AI'}
                     </span>
                   </button>
                 )}
-              </div>
 
-              {/* Gemini Multimodal Extraction Button + Skeleton Loader */}
-              {analyzing ? (
-                <SkeletonLoader
-                  statusMessage={
-                    photoDataUrl
-                      ? 'Analyzing photo and extracting structured attributes...'
-                      : 'Analyzing description and extracting structured attributes...'
-                  }
-                  lines={3}
-                />
-              ) : (
-                <button
-                  type="button"
-                  onClick={runGeminiExtraction}
-                  disabled={submitting}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.12] text-xs font-semibold text-[#F7F4FB] transition-colors disabled:opacity-50"
-                >
-                  <ScanSearch className="w-4 h-4 text-[#FFC107]" aria-hidden="true" />
-                  <span>
-                    {extracted ? 'Re-Analyze with Gemini' : 'Analyze with Gemini AI'}
-                  </span>
-                </button>
-              )}
+                {submitting && (
+                  <SkeletonLoader
+                    statusMessage="Filing report and scanning opposite-type records for smart matches..."
+                    lines={2}
+                  />
+                )}
 
-              {submitting && (
-                <SkeletonLoader
-                  statusMessage="Filing report and scanning opposite-type records for smart matches..."
-                  lines={2}
-                />
-              )}
+                {/* Step 2 Navigation Footer */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/[0.08]">
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    disabled={submitting}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-semibold text-[#D6CCE4] transition-colors"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Back to Basics</span>
+                  </button>
 
-              {/* Step 2 Navigation Footer */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/[0.08]">
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  disabled={submitting}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-semibold text-[#D6CCE4] transition-colors"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Back to Basics</span>
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={submitting || analyzing}
-                  className="gradient-btn inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs disabled:opacity-60"
-                >
-                  <Sparkles className="w-4 h-4" aria-hidden="true" />
-                  <span>
-                    {submitting
-                      ? 'Submitting & Matching...'
-                      : 'Submit Report & Scan Matches'}
-                  </span>
-                </button>
-              </div>
-            </div>
-          )}
+                  <button
+                    type="submit"
+                    disabled={submitting || analyzing}
+                    className="gradient-btn inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs disabled:opacity-60"
+                  >
+                    <Sparkles className="w-4 h-4" aria-hidden="true" />
+                    <span>
+                      {submitting
+                        ? 'Submitting & Matching...'
+                        : 'Submit Report & Scan Matches'}
+                    </span>
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </form>
 
-        {/* Right Side: Live Item Preview Card */}
+        {/* Right Side: Live Item Preview Card with Match Readiness Meter */}
         <aside className="lg:col-span-5 lg:sticky lg:top-24 space-y-4">
           <div className="detective-card overflow-hidden">
             <div className="px-5 py-3.5 border-b border-white/[0.07] flex items-center justify-between">
@@ -731,7 +889,25 @@ export function ReportItemView({
             />
 
             <div className="p-5 space-y-4">
-              <div className="flex items-center justify-between gap-2">
+              {/* Match Signal Strength Bar */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-[#9C90AD] font-medium">Match Signal Strength</span>
+                  <span className="font-mono tabular-nums font-semibold text-[#FFC107]">
+                    {readinessScore}%
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-white/[0.07] overflow-hidden">
+                  <motion.div
+                    animate={{ width: `${readinessScore}%` }}
+                    transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                    className="h-full rounded-full"
+                    style={{ background: 'var(--accent-gradient)' }}
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
                 <ReportTypeBadge type={type} />
                 <span className="text-xs text-[#9C90AD]">{category}</span>
               </div>
@@ -742,7 +918,7 @@ export function ReportItemView({
                 </h2>
                 <p className="text-xs text-[#B8ADC7] mt-1.5 leading-relaxed line-clamp-3">
                   {description.trim() ||
-                    'Your item description will appear here as you fill out Step 2.'}
+                    'Your item description will appear here as you complete Step 2.'}
                 </p>
               </div>
 
@@ -773,7 +949,11 @@ export function ReportItemView({
               </dl>
 
               {extracted && (
-                <div className="pt-4 border-t border-white/[0.08] space-y-2.5">
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="pt-4 border-t border-white/[0.08] space-y-2.5"
+                >
                   <div className="flex items-center justify-between">
                     <span className="section-kicker text-[#FFC107]">
                       Gemini Extracted Traits
@@ -790,7 +970,7 @@ export function ReportItemView({
                       </li>
                     ))}
                   </ul>
-                </div>
+                </motion.div>
               )}
             </div>
           </div>

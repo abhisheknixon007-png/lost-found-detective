@@ -1,4 +1,5 @@
 import React, { useId } from 'react';
+import { motion } from 'motion/react';
 
 interface ConfidenceRingProps {
   score: number;
@@ -42,7 +43,7 @@ export function ConfidenceRing({
           stroke="rgba(255,255,255,0.08)"
           strokeWidth={strokeWidth}
         />
-        <circle
+        <motion.circle
           cx={size / 2}
           cy={size / 2}
           r={radius}
@@ -51,8 +52,9 @@ export function ConfidenceRing({
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          className="transition-all duration-500 ease-out"
+          initial={{ strokeDashoffset: circumference }}
+          animate={{ strokeDashoffset: offset }}
+          transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">

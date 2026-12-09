@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   ArrowLeft,
   Calendar,
   CheckCircle2,
+  Clock,
   Lock,
   MapPin,
   RefreshCw,
@@ -78,6 +80,17 @@ export function CaseDetailView({
       setHandoverNotes(primaryMatch.handover.notes);
     }
   }, [primaryMatch?.id]);
+
+  function applyQuickTimeSlot(hoursOffset: number, fixedHour?: number) {
+    const d = new Date();
+    if (typeof fixedHour === 'number') {
+      d.setDate(d.getDate() + (hoursOffset >= 24 ? 1 : 0));
+      d.setHours(fixedHour, fixedHour === 17 ? 30 : 0, 0, 0);
+    } else {
+      d.setTime(d.getTime() + hoursOffset * 3600 * 1000);
+    }
+    setPickupTime(toLocalDateTimeInputValue(d));
+  }
 
   async function handleScan() {
     setScanning(true);
@@ -260,9 +273,9 @@ export function CaseDetailView({
           </div>
         </section>
 
-        {/* Right: Matched Pairings & Safe Handover Panel (7 cols) */}
+        {/* Right: Matched Pairings & Interactive Safe Handover Panel (7 cols) */}
         <div className="lg:col-span-7 space-y-6">
-          {/* Handover Scheduling Panel (when Verified or Recovered) */}
+          {/* Interactive Handover Hub Selector (when Verified or Recovered) */}
           {canScheduleHandover && primaryMatch && (
             <section className="detective-card p-6 space-y-5 border-emerald-400/25">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -292,68 +305,111 @@ export function CaseDetailView({
                     </div>
                   </div>
                   {primaryMatch.handover.notes && (
-                    <p className="text-[#C8BED8] pt-1">
-                      Notes: {primaryMatch.handover.notes}
-                    </p>
+                    <p className="text-[#C8BED8] pt-1">Notes: {primaryMatch.handover.notes}</p>
                   )}
                 </div>
               ) : (
-                <form onSubmit={handleSaveHandover} className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label
-                        htmlFor="case-pickup-zone"
-                        className="flex items-center gap-1.5 text-xs font-semibold text-[#D6CCE4] mb-1.5"
-                      >
-                        <MapPin className="w-3.5 h-3.5 text-[#FF8CA3]" aria-hidden="true" />
-                        <span>Safe Pickup Location</span>
-                      </label>
-                      <select
-                        id="case-pickup-zone"
-                        value={
-                          SAFE_PICKUP_ZONES.includes(pickupLocation)
-                            ? pickupLocation
-                            : '__custom__'
-                        }
-                        onChange={(e) => setPickupLocation(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-xs text-[#F7F4FB]"
-                      >
-                        {SAFE_PICKUP_ZONES.map((z) => (
-                          <option key={z} value={z}>
-                            {z}
-                          </option>
-                        ))}
-                        <option value="__custom__">Other monitored public location...</option>
-                      </select>
+                <form onSubmit={handleSaveHandover} className="space-y-5">
+                  {/* Interactive Safe Exchange Hub Cards */}
+                  <div className="space-y-2.5">
+                    <span className="flex items-center gap-1.5 text-xs font-semibold text-[#D6CCE4]">
+                      <MapPin className="w-3.5 h-3.5 text-[#FF8CA3]" aria-hidden="true" />
+                      <span>Select a Monitored Safe Exchange Hub</span>
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {SAFE_PICKUP_ZONES.slice(0, 4).map((zone) => {
+                        const [venue, desk] = zone.split('—').map((s) => s.trim());
+                        const active = pickupLocation === zone;
+                        return (
+                          <motion.button
+                            key={zone}
+                            type="button"
+                            whileHover={{ y: -1 }}
+                            whileTap={{ scale: 0.99 }}
+                            onClick={() => setPickupLocation(zone)}
+                            className={`text-left p-3.5 rounded-xl border transition-all space-y-1 ${
+                              active
+                                ? 'bg-emerald-500/12 border-emerald-400/50 shadow-[0_0_20px_-10px_rgba(52,211,153,0.5)]'
+                                : 'bg-[#0F0A17] border-white/[0.08] hover:border-white/[0.18]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-[#F7F4FB] truncate">
+                                {venue}
+                              </span>
+                              {active && (
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                              )}
+                            </div>
+                            <p className="text-[11px] text-[#9C90AD] truncate">{desk}</p>
+                            <span className="inline-block text-[10px] font-semibold text-emerald-300/90">
+                              Staffed &amp; Monitored
+                            </span>
+                          </motion.button>
+                        );
+                      })}
                     </div>
 
-                    <div>
+                    <button
+                      type="button"
+                      onClick={() => setPickupLocation('__custom__')}
+                      className={`text-xs font-semibold transition-colors ${
+                        pickupLocation === '__custom__'
+                          ? 'text-[#FFC107]'
+                          : 'text-[#9C90AD] hover:text-white'
+                      }`}
+                    >
+                      + Use another monitored public venue
+                    </button>
+
+                    {pickupLocation === '__custom__' && (
+                      <input
+                        type="text"
+                        value={customLocation}
+                        onChange={(e) => setCustomLocation(e.target.value)}
+                        placeholder="Enter public exchange venue..."
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.12] text-sm text-[#F7F4FB]"
+                      />
+                    )}
+                  </div>
+
+                  {/* Quick Time Slot Chips + Custom Picker */}
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <label
                         htmlFor="case-pickup-time"
-                        className="flex items-center gap-1.5 text-xs font-semibold text-[#D6CCE4] mb-1.5"
+                        className="flex items-center gap-1.5 text-xs font-semibold text-[#D6CCE4]"
                       >
                         <Calendar className="w-3.5 h-3.5 text-[#FFC107]" aria-hidden="true" />
                         <span>Pickup Date &amp; Time</span>
                       </label>
-                      <input
-                        id="case-pickup-time"
-                        type="datetime-local"
-                        value={pickupTime}
-                        onChange={(e) => setPickupTime(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-xs font-mono text-[#F7F4FB]"
-                      />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {[
+                          { label: 'In 2 hrs', fn: () => applyQuickTimeSlot(2) },
+                          { label: 'Today 5:30 PM', fn: () => applyQuickTimeSlot(0, 17) },
+                          { label: 'Tomorrow 10 AM', fn: () => applyQuickTimeSlot(24, 10) },
+                        ].map((slot) => (
+                          <button
+                            key={slot.label}
+                            type="button"
+                            onClick={slot.fn}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-[11px] font-medium text-[#FFD65B] transition-colors"
+                          >
+                            <Clock className="w-3 h-3" aria-hidden="true" />
+                            <span>{slot.label}</span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
 
-                  {pickupLocation === '__custom__' && (
                     <input
-                      type="text"
-                      value={customLocation}
-                      onChange={(e) => setCustomLocation(e.target.value)}
-                      placeholder="Enter public exchange venue..."
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-sm text-[#F7F4FB]"
+                      id="case-pickup-time"
+                      type="datetime-local"
+                      value={pickupTime}
+                      onChange={(e) => setPickupTime(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0F0A17] border border-white/[0.1] text-xs font-mono text-[#F7F4FB]"
                     />
-                  )}
+                  </div>
 
                   <div>
                     <label
@@ -418,7 +474,8 @@ export function CaseDetailView({
               <div className="detective-card p-6 space-y-2">
                 <p className="text-sm font-semibold text-[#F7F4FB]">No matches linked yet</p>
                 <p className="text-xs text-[#9C90AD] leading-relaxed">
-                  Click <strong className="text-[#F7F4FB]">Scan Opposite Reports</strong> above to run Gemini across all active {item.type === 'lost' ? 'Found' : 'Lost'} items.
+                  Click <strong className="text-[#F7F4FB]">Scan Opposite Reports</strong> above to run Gemini across all active{' '}
+                  {item.type === 'lost' ? 'Found' : 'Lost'} items.
                 </p>
               </div>
             ) : (

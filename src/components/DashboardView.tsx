@@ -1,14 +1,19 @@
 import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
   ArrowRight,
+  ArrowUpDown,
   CheckCircle2,
   Clock,
+  Eye,
   FolderSearch,
   Link2,
   MapPin,
   PackageOpen,
   SearchX,
+  Sparkles,
+  X,
 } from 'lucide-react';
 import { ITEM_CATEGORIES } from '../data/demoData';
 import {
@@ -18,7 +23,7 @@ import {
   NotificationItem,
   ReportType,
 } from '../types';
-import { formatRelativeTime } from '../utils/format';
+import { formatDateTime, formatRelativeTime } from '../utils/format';
 import { EmptyState } from './SkeletonLoader';
 import { StatCard } from './StatCard';
 import { ItemMediaFrame, ReportTypeBadge, StatusBadge } from './StatusBadge';
@@ -30,6 +35,34 @@ const ALL_STATUSES: CaseStatus[] = [
   'Verified',
   'Recovered',
 ];
+
+const PIPELINE_COLORS: Record<CaseStatus, { bar: string; ring: string; text: string }> = {
+  Reported: {
+    bar: 'bg-blue-400',
+    ring: 'border-blue-400/50 bg-blue-500/12',
+    text: 'text-blue-300',
+  },
+  Matched: {
+    bar: 'bg-purple-400',
+    ring: 'border-purple-400/50 bg-purple-500/12',
+    text: 'text-purple-300',
+  },
+  'Verification Pending': {
+    bar: 'bg-amber-400',
+    ring: 'border-amber-400/50 bg-amber-500/12',
+    text: 'text-amber-300',
+  },
+  Verified: {
+    bar: 'bg-emerald-400',
+    ring: 'border-emerald-400/50 bg-emerald-500/12',
+    text: 'text-emerald-300',
+  },
+  Recovered: {
+    bar: 'bg-gradient-to-r from-[#FF5E7E] to-[#FFC107]',
+    ring: 'border-[#FF5E7E]/50 bg-[#FF5E7E]/12',
+    text: 'text-[#FFD65B]',
+  },
+};
 
 interface DashboardViewProps {
   reports: ItemReport[];
@@ -54,6 +87,8 @@ export function DashboardView({
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [locationFilter, setLocationFilter] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<'recent' | 'confidence'>('recent');
+  const [peekItemId, setPeekItemId] = useState<string | null>(null);
 
   const activeMatchesList = useMemo(
     () => matches.filter((m) => !m.dismissed),
@@ -84,6 +119,20 @@ export function DashboardView({
     return { totalLost, totalFound, activeMatches, recoveredCount, avgMinutes };
   }, [reports, activeMatchesList]);
 
+  const statusCounts = useMemo(() => {
+    const counts: Record<CaseStatus, number> = {
+      Reported: 0,
+      Matched: 0,
+      'Verification Pending': 0,
+      Verified: 0,
+      Recovered: 0,
+    };
+    for (const r of reports) {
+      counts[r.status] = (counts[r.status] ?? 0) + 1;
+    }
+    return counts;
+  }, [reports]);
+
   const topConfidenceByItem = useMemo(() => {
     const map = new Map<string, number>();
     for (const m of activeMatchesList) {
@@ -102,7 +151,7 @@ export function DashboardView({
   }, [notifications]);
 
   const filteredReports = useMemo(() => {
-    return reports.filter((r) => {
+    const list = reports.filter((r) => {
       if (typeFilter !== 'all' && r.type !== typeFilter) return false;
       if (categoryFilter !== 'all' && r.category !== categoryFilter) return false;
       if (statusFilter !== 'all' && r.status !== statusFilter) return false;
@@ -119,7 +168,26 @@ export function DashboardView({
       }
       return true;
     });
-  }, [reports, typeFilter, categoryFilter, statusFilter, locationFilter, globalSearch]);
+
+    if (sortBy === 'confidence') {
+      return [...list].sort(
+        (a, b) =>
+          (topConfidenceByItem.get(b.id) ?? -1) - (topConfidenceByItem.get(a.id) ?? -1)
+      );
+    }
+    return [...list].sort(
+      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+    );
+  }, [
+    reports,
+    typeFilter,
+    categoryFilter,
+    statusFilter,
+    locationFilter,
+    globalSearch,
+    sortBy,
+    topConfidenceByItem,
+  ]);
 
   const hasFilters =
     typeFilter !== 'all' ||
@@ -127,6 +195,8 @@ export function DashboardView({
     statusFilter !== 'all' ||
     locationFilter !== 'all' ||
     globalSearch.trim().length > 0;
+
+  const peekItem = peekItemId ? reports.find((r) => r.id === peekItemId) ?? null : null;
 
   return (
     <div className="space-y-8">
@@ -138,7 +208,7 @@ export function DashboardView({
             Recovery <span className="gradient-text">Command Center</span>
           </h1>
           <p className="text-sm text-[#B8ADC7] max-w-2xl">
-            Monitor incoming lost and found reports, track AI-matched pairings, and guide verified items to safe recovery.
+            Click any stat card or pipeline stage to filter cases live, preview items with Quick Peek, or launch AI matching.
           </p>
         </div>
 
@@ -160,35 +230,47 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* Stat Cards Row */}
-      <section aria-label="Platform statistics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      {/* Interactive Stat Cards Row */}
+      <section
+        aria-label="Platform statistics"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4"
+      >
         <StatCard
           label="Total Lost"
           value={stats.totalLost}
-          sublabel="Filed owner reports"
+          sublabel="Click to filter lost"
           icon={<FolderSearch className="w-4 h-4" />}
           accent="coral"
+          active={typeFilter === 'lost'}
+          onClick={() => setTypeFilter((cur) => (cur === 'lost' ? 'all' : 'lost'))}
         />
         <StatCard
           label="Total Found"
           value={stats.totalFound}
-          sublabel="Items in custody"
+          sublabel="Click to filter found"
           icon={<PackageOpen className="w-4 h-4" />}
           accent="blue"
+          active={typeFilter === 'found'}
+          onClick={() => setTypeFilter((cur) => (cur === 'found' ? 'all' : 'found'))}
         />
         <StatCard
           label="Active Matches"
           value={stats.activeMatches}
-          sublabel="Pending verification"
+          sublabel="Open match queue"
           icon={<Link2 className="w-4 h-4" />}
           accent="purple"
+          onClick={onGoToMatches}
         />
         <StatCard
           label="Recovered"
           value={stats.recoveredCount}
-          sublabel="Returned & closed"
+          sublabel="Click to filter closed"
           icon={<CheckCircle2 className="w-4 h-4" />}
           accent="emerald"
+          active={statusFilter === 'Recovered'}
+          onClick={() =>
+            setStatusFilter((cur) => (cur === 'Recovered' ? 'all' : 'Recovered'))
+          }
         />
         <StatCard
           label="Avg. Match Time"
@@ -199,59 +281,115 @@ export function DashboardView({
         />
       </section>
 
-      {/* Recent Activity Feed */}
-      <section aria-label="Recent activity" className="detective-card p-5 sm:p-6 space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="section-kicker">Recent Activity</p>
-            <h2 className="text-base font-bold text-[#F7F4FB] mt-0.5">
-              Latest Autonomous Actions
-            </h2>
-          </div>
-          <Activity className="w-4 h-4 text-[#FF8CA3]" aria-hidden="true" />
-        </div>
-
-        {recentActivity.length === 0 ? (
-          <p className="text-xs text-[#9C90AD] py-4">No activity recorded yet.</p>
-        ) : (
-          <div className="divide-y divide-white/[0.06]">
-            {recentActivity.map((item) => (
-              <div
-                key={item.id}
-                className="py-3.5 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+      {/* Interactive Pipeline Breakdown + Recent Activity Split */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        {/* Interactive Status Funnel (7 cols) */}
+        <section
+          aria-label="Interactive recovery pipeline"
+          className="xl:col-span-7 detective-card p-5 sm:p-6 space-y-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="section-kicker">Interactive Pipeline</p>
+              <h2 className="text-base font-bold text-[#F7F4FB] mt-0.5">
+                Filter by Recovery Stage
+              </h2>
+            </div>
+            {statusFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setStatusFilter('all')}
+                className="text-xs font-semibold text-[#FFC107] hover:text-[#FFD65B]"
               >
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-[#F7F4FB] truncate">
-                      {item.title}
-                    </span>
-                    {!item.read && (
-                      <span className="w-2 h-2 rounded-full bg-[#FF5E7E] shrink-0" aria-label="Unread" />
-                    )}
-                  </div>
-                  <p className="text-xs text-[#9C90AD] line-clamp-1">{item.message}</p>
-                </div>
+                Show all stages
+              </button>
+            )}
+          </div>
 
-                <div className="flex items-center gap-4 shrink-0">
-                  <time className="font-mono tabular-nums text-[11px] text-[#847896]">
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+            {ALL_STATUSES.map((stage) => {
+              const count = statusCounts[stage];
+              const pct = reports.length ? Math.round((count / reports.length) * 100) : 0;
+              const isSelected = statusFilter === stage;
+              const style = PIPELINE_COLORS[stage];
+
+              return (
+                <button
+                  key={stage}
+                  type="button"
+                  onClick={() => setStatusFilter((cur) => (cur === stage ? 'all' : stage))}
+                  className={`text-left p-3.5 rounded-xl border transition-all duration-200 hover:-translate-y-0.5 space-y-2.5 ${
+                    isSelected
+                      ? style.ring
+                      : 'bg-[#0F0A17] border-white/[0.07] hover:border-white/[0.16]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-mono tabular-nums text-xl font-bold text-[#F7F4FB]">
+                      {count}
+                    </span>
+                    <span className="font-mono tabular-nums text-[10px] text-[#847896]">
+                      {pct}%
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-white/[0.07] overflow-hidden">
+                    <motion.div
+                      initial={{ width: 0 }}
+                      animate={{ width: `${Math.max(pct, count > 0 ? 12 : 0)}%` }}
+                      transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                      className={`h-full rounded-full ${style.bar}`}
+                    />
+                  </div>
+                  <p className={`text-[11px] font-semibold leading-tight ${style.text}`}>
+                    {stage === 'Verification Pending' ? 'Verifying' : stage}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Recent Activity Feed (5 cols) */}
+        <section
+          aria-label="Recent activity"
+          className="xl:col-span-5 detective-card p-5 sm:p-6 space-y-3"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="section-kicker">Recent Activity</p>
+              <h2 className="text-base font-bold text-[#F7F4FB] mt-0.5">
+                Live Detective Log
+              </h2>
+            </div>
+            <Activity className="w-4 h-4 text-[#FF8CA3]" aria-hidden="true" />
+          </div>
+
+          {recentActivity.length === 0 ? (
+            <p className="text-xs text-[#9C90AD] py-4">No activity recorded yet.</p>
+          ) : (
+            <div className="divide-y divide-white/[0.06]">
+              {recentActivity.slice(0, 4).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => item.relatedItemId && onSelectCase(item.relatedItemId)}
+                  className="w-full text-left py-2.5 first:pt-1 last:pb-0 flex items-start justify-between gap-3 group hover:opacity-100"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-xs font-semibold text-[#F7F4FB] group-hover:text-[#FFC107] transition-colors truncate">
+                      {item.title}
+                    </p>
+                    <p className="text-[11px] text-[#9C90AD] line-clamp-1">{item.message}</p>
+                  </div>
+                  <time className="font-mono tabular-nums text-[10px] text-[#847896] whitespace-nowrap shrink-0 pt-0.5">
                     {formatRelativeTime(item.timestamp)}
                   </time>
-                  {item.relatedItemId && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectCase(item.relatedItemId!)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#FFC107] hover:text-[#FFD65B] whitespace-nowrap"
-                    >
-                      <span>Inspect</span>
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
 
       {/* Filterable Reports Table (Desktop) / Stacked Card List (Mobile) */}
       <section aria-label="Reports directory" className="space-y-4">
@@ -259,7 +397,10 @@ export function DashboardView({
           <div>
             <p className="section-kicker">Case Registry</p>
             <h2 className="text-lg font-bold text-[#F7F4FB] mt-0.5">
-              All Lost &amp; Found Reports
+              All Lost &amp; Found Reports{' '}
+              <span className="font-mono text-sm font-normal text-[#847896]">
+                ({filteredReports.length})
+              </span>
             </h2>
           </div>
 
@@ -324,6 +465,17 @@ export function DashboardView({
               ))}
             </select>
 
+            <button
+              type="button"
+              onClick={() =>
+                setSortBy((s) => (s === 'recent' ? 'confidence' : 'recent'))
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#130E1C] hover:bg-[#1B1328] border border-white/[0.08] text-xs font-medium text-[#E5DCF2] transition-colors whitespace-nowrap"
+            >
+              <ArrowUpDown className="w-3.5 h-3.5 text-[#FFC107]" aria-hidden="true" />
+              <span>Sort: {sortBy === 'recent' ? 'Newest' : 'Match %'}</span>
+            </button>
+
             {hasFilters && (
               <button
                 type="button"
@@ -335,7 +487,7 @@ export function DashboardView({
                 }}
                 className="text-xs font-semibold text-[#FF8CA3] hover:text-[#FFC107] px-2 py-1.5"
               >
-                Clear
+                Reset
               </button>
             )}
           </div>
@@ -367,7 +519,7 @@ export function DashboardView({
                       <th className="py-3.5 px-4 section-kicker">Location</th>
                       <th className="py-3.5 px-4 section-kicker">Status</th>
                       <th className="py-3.5 px-4 section-kicker text-right">Match</th>
-                      <th className="py-3.5 px-5 section-kicker text-right">Logged</th>
+                      <th className="py-3.5 px-5 section-kicker text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/[0.06]">
@@ -384,7 +536,7 @@ export function DashboardView({
                               onSelectCase(item.id);
                             }
                           }}
-                          className="group cursor-pointer hover:bg-white/[0.03] transition-colors"
+                          className="group cursor-pointer hover:bg-white/[0.035] transition-colors"
                         >
                           <td className="py-3.5 px-5">
                             <div className="flex items-center gap-3.5 min-w-[220px]">
@@ -398,11 +550,11 @@ export function DashboardView({
                                 />
                               </div>
                               <div className="min-w-0">
-                                <p className="text-sm font-semibold text-[#F7F4FB] group-hover:text-[#FFC107] transition-colors truncate max-w-[260px]">
+                                <p className="text-sm font-semibold text-[#F7F4FB] group-hover:text-[#FFC107] transition-colors truncate max-w-[250px]">
                                   {item.title}
                                 </p>
                                 <p className="font-mono tabular-nums text-[11px] text-[#847896]">
-                                  {item.id} · {item.reporterName}
+                                  {item.id} · {formatRelativeTime(item.timestamp)}
                                 </p>
                               </div>
                             </div>
@@ -413,7 +565,7 @@ export function DashboardView({
                           <td className="py-3.5 px-4 text-xs text-[#C8BED8]">
                             {item.category}
                           </td>
-                          <td className="py-3.5 px-4 text-xs text-[#B8ADC7] max-w-[190px] truncate">
+                          <td className="py-3.5 px-4 text-xs text-[#B8ADC7] max-w-[180px] truncate">
                             {item.location}
                           </td>
                           <td className="py-3.5 px-4">
@@ -426,8 +578,29 @@ export function DashboardView({
                               <span className="text-[#847896]">—</span>
                             )}
                           </td>
-                          <td className="py-3.5 px-5 text-right font-mono tabular-nums text-xs text-[#847896] whitespace-nowrap">
-                            {formatRelativeTime(item.timestamp)}
+                          <td
+                            className="py-3.5 px-5 text-right whitespace-nowrap"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setPeekItemId(item.id)}
+                                aria-label={`Quick peek ${item.title}`}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-[11px] font-semibold text-[#D6CCE4] hover:text-white transition-colors"
+                              >
+                                <Eye className="w-3 h-3 text-[#FF8CA3]" aria-hidden="true" />
+                                <span>Peek</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onSelectCase(item.id)}
+                                aria-label={`Open full case ${item.id}`}
+                                className="p-1.5 rounded-lg text-[#9C90AD] hover:text-[#FFC107] hover:bg-white/[0.06] transition-colors"
+                              >
+                                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -492,6 +665,123 @@ export function DashboardView({
           </>
         )}
       </section>
+
+      {/* Quick-Peek Slide-Over Preview Drawer */}
+      <AnimatePresence>
+        {peekItem && (
+          <div
+            className="fixed inset-0 z-50 flex justify-end"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Quick peek ${peekItem.title}`}
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              className="fixed inset-0 bg-black/65 backdrop-blur-xs"
+              onClick={() => setPeekItemId(null)}
+            />
+            <motion.aside
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+              className="relative z-10 w-full max-w-md bg-[#120C1B] border-l border-white/[0.1] h-full flex flex-col shadow-2xl"
+            >
+              <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <ReportTypeBadge type={peekItem.type} />
+                  <span className="font-mono text-xs text-[#9C90AD]">{peekItem.id}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPeekItemId(null)}
+                  aria-label="Close preview"
+                  className="p-2 rounded-xl text-[#9C90AD] hover:text-white hover:bg-white/[0.06]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto">
+                <ItemMediaFrame
+                  photoUrl={peekItem.photoUrl}
+                  title={peekItem.title}
+                  category={peekItem.category}
+                  type={peekItem.type}
+                  aspectClass="aspect-[16/10]"
+                />
+
+                <div className="p-6 space-y-5">
+                  <div className="space-y-2">
+                    <StatusBadge status={peekItem.status} size="xs" />
+                    <h3 className="text-xl font-bold text-[#F7F4FB] leading-snug">
+                      {peekItem.title}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-[#C8BED8] leading-relaxed">
+                      {peekItem.description}
+                    </p>
+                  </div>
+
+                  <dl className="grid grid-cols-2 gap-3.5 pt-4 border-t border-white/[0.08] text-xs">
+                    <div>
+                      <dt className="text-[#847896]">Location</dt>
+                      <dd className="text-[#F7F4FB] font-medium mt-0.5">{peekItem.location}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#847896]">Timestamp</dt>
+                      <dd className="font-mono text-[#F7F4FB] mt-0.5">
+                        {formatDateTime(peekItem.timestamp)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#847896]">Color</dt>
+                      <dd className="text-[#F7F4FB] mt-0.5">{peekItem.color}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#847896]">Material</dt>
+                      <dd className="text-[#F7F4FB] mt-0.5">
+                        {peekItem.extractedAttributes.material}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {peekItem.extractedAttributes.distinguishingFeatures.length > 0 && (
+                    <div className="pt-4 border-t border-white/[0.08] space-y-2">
+                      <p className="section-kicker text-[10px] flex items-center gap-1.5 text-[#FFC107]">
+                        <Sparkles className="w-3 h-3" aria-hidden="true" />
+                        <span>Gemini Key Traits</span>
+                      </p>
+                      <ul className="space-y-1 text-xs text-[#D6CCE4]">
+                        {peekItem.extractedAttributes.distinguishingFeatures.map((f, i) => (
+                          <li key={i}>• {f}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="p-4 border-t border-white/[0.08] bg-[#0F0A17] flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = peekItem.id;
+                    setPeekItemId(null);
+                    onSelectCase(id);
+                  }}
+                  className="gradient-btn flex-1 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs"
+                >
+                  <span>Open Full Investigation</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

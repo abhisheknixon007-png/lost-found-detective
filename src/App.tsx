@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Bell,
   Briefcase,
+  Command,
   LayoutDashboard,
   Link2,
   Menu,
@@ -13,6 +15,7 @@ import {
 } from 'lucide-react';
 import { CaseDetailView } from './components/CaseDetailView';
 import { CasesView } from './components/CasesView';
+import { CommandPalette } from './components/CommandPalette';
 import { DashboardView } from './components/DashboardView';
 import { MatchesView } from './components/MatchesView';
 import { NotificationFeed } from './components/NotificationFeed';
@@ -76,7 +79,19 @@ export default function App() {
   const [globalSearch, setGlobalSearch] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((o) => !o);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   useEffect(() => {
     try {
@@ -864,8 +879,8 @@ export default function App() {
             </button>
           </div>
 
-          {/* Search Input */}
-          <div className="relative flex-1 max-w-md">
+          {/* Search Input + Command Palette Shortcut */}
+          <div className="relative flex-1 max-w-md flex items-center">
             <Search
               className="w-4 h-4 text-[#847896] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
@@ -887,12 +902,29 @@ export default function App() {
               }}
               aria-label="Search reports and cases"
               placeholder="Search items, locations, IDs..."
-              className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#130E1C] border border-white/[0.09] text-xs sm:text-sm text-[#F7F4FB] placeholder:text-[#847896] focus:border-[#FF5E7E]/50 transition-colors"
+              className="w-full pl-10 pr-20 py-2 rounded-xl bg-[#130E1C] border border-white/[0.09] text-xs sm:text-sm text-[#F7F4FB] placeholder:text-[#847896] focus:border-[#FF5E7E]/50 transition-colors"
             />
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label="Open command palette"
+              className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.09] text-[10px] font-mono text-[#B8ADC7] absolute right-2 top-1/2 -translate-y-1/2 transition-colors"
+            >
+              <Command className="w-3 h-3" aria-hidden="true" />
+              <span>K</span>
+            </button>
           </div>
 
           {/* Notification Bell with Unread Badge */}
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label="Quick command palette"
+              className="sm:hidden p-2.5 rounded-xl bg-[#130E1C] hover:bg-[#1C1429] border border-white/[0.09] text-[#E5DCF2] transition-colors"
+            >
+              <Command className="w-4 h-4" aria-hidden="true" />
+            </button>
             <button
               type="button"
               onClick={() => setNotifDrawerOpen(true)}
@@ -912,86 +944,102 @@ export default function App() {
           </div>
         </header>
 
-        {/* Main Viewport */}
+        {/* Main Viewport with Smooth Animated Page Transitions */}
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-7 lg:py-9 pb-24 lg:pb-12 max-w-[1360px] w-full mx-auto">
-          {verifyingMatch && verifyingLost && verifyingFound ? (
-            <VerificationView
-              match={verifyingMatch}
-              lostItem={verifyingLost}
-              foundItem={verifyingFound}
-              onBack={() => setVerifyingMatchId(null)}
-              onGenerateQuestions={handleGenerateVerification}
-              onEvaluateAnswers={handleEvaluateVerification}
-              onProceedToHandover={(itemId) => openCase(itemId)}
-            />
-          ) : selectedCase ? (
-            <CaseDetailView
-              item={selectedCase}
-              allReports={state.reports}
-              matches={state.matches}
-              onBack={() => setSelectedCaseId(null)}
-              onSelectCase={(id) => openCase(id)}
-              onOpenVerification={openVerification}
-              onRunMatchScan={handleManualMatchScan}
-              onDismissMatch={handleDismissMatch}
-              onScheduleHandover={handleScheduleHandover}
-              onMarkRecovered={handleMarkRecovered}
-            />
-          ) : activeTab === 'dashboard' ? (
-            <DashboardView
-              reports={state.reports}
-              matches={state.matches}
-              notifications={state.notifications}
-              globalSearch={globalSearch}
-              onSelectCase={openCase}
-              onGoToReport={() => navigateTo('report')}
-              onGoToMatches={() => navigateTo('matches')}
-            />
-          ) : activeTab === 'report' ? (
-            <ReportItemView
-              onSubmitReport={handleSubmitReport}
-              initialPreset={reportPreset}
-              onClearPreset={() => setReportPreset(null)}
-            />
-          ) : activeTab === 'matches' ? (
-            <MatchesView
-              reports={state.reports}
-              matches={state.matches}
-              onVerifyMatch={openVerification}
-              onDismissMatch={handleDismissMatch}
-              onRestoreMatch={handleRestoreMatch}
-              onInspectCase={openCase}
-              onGoToReport={() => navigateTo('report')}
-            />
-          ) : activeTab === 'notifications' ? (
-            <div className="space-y-7 max-w-4xl">
-              <div className="space-y-1.5">
-                <p className="section-kicker">Dispatch Feed</p>
-                <h1 className="font-display-italic text-3xl sm:text-4xl text-[#F7F4FB]">
-                  Notifications &amp; <span className="gradient-text">Alerts</span>
-                </h1>
-                <p className="text-sm text-[#B8ADC7]">
-                  Real-time log of AI match alerts, ownership verification challenges, approvals, and completed handovers.
-                </p>
-              </div>
-              <NotificationFeed
-                notifications={state.notifications}
-                onMarkAllRead={handleMarkAllRead}
-                onOpenNotification={handleOpenNotification}
-              />
-            </div>
-          ) : (
-            <CasesView
-              reports={state.reports}
-              matches={state.matches}
-              globalSearch={globalSearch}
-              onSelectCase={openCase}
-              onLaunchPreset={(preset) => {
-                setReportPreset(preset);
-                navigateTo('report');
-              }}
-            />
-          )}
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={
+                verifyingMatch
+                  ? `verify-${verifyingMatch.id}`
+                  : selectedCase
+                  ? `case-${selectedCase.id}`
+                  : `tab-${activeTab}`
+              }
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            >
+              {verifyingMatch && verifyingLost && verifyingFound ? (
+                <VerificationView
+                  match={verifyingMatch}
+                  lostItem={verifyingLost}
+                  foundItem={verifyingFound}
+                  onBack={() => setVerifyingMatchId(null)}
+                  onGenerateQuestions={handleGenerateVerification}
+                  onEvaluateAnswers={handleEvaluateVerification}
+                  onProceedToHandover={(itemId) => openCase(itemId)}
+                />
+              ) : selectedCase ? (
+                <CaseDetailView
+                  item={selectedCase}
+                  allReports={state.reports}
+                  matches={state.matches}
+                  onBack={() => setSelectedCaseId(null)}
+                  onSelectCase={(id) => openCase(id)}
+                  onOpenVerification={openVerification}
+                  onRunMatchScan={handleManualMatchScan}
+                  onDismissMatch={handleDismissMatch}
+                  onScheduleHandover={handleScheduleHandover}
+                  onMarkRecovered={handleMarkRecovered}
+                />
+              ) : activeTab === 'dashboard' ? (
+                <DashboardView
+                  reports={state.reports}
+                  matches={state.matches}
+                  notifications={state.notifications}
+                  globalSearch={globalSearch}
+                  onSelectCase={openCase}
+                  onGoToReport={() => navigateTo('report')}
+                  onGoToMatches={() => navigateTo('matches')}
+                />
+              ) : activeTab === 'report' ? (
+                <ReportItemView
+                  onSubmitReport={handleSubmitReport}
+                  initialPreset={reportPreset}
+                  onClearPreset={() => setReportPreset(null)}
+                />
+              ) : activeTab === 'matches' ? (
+                <MatchesView
+                  reports={state.reports}
+                  matches={state.matches}
+                  onVerifyMatch={openVerification}
+                  onDismissMatch={handleDismissMatch}
+                  onRestoreMatch={handleRestoreMatch}
+                  onInspectCase={openCase}
+                  onGoToReport={() => navigateTo('report')}
+                />
+              ) : activeTab === 'notifications' ? (
+                <div className="space-y-7 max-w-4xl">
+                  <div className="space-y-1.5">
+                    <p className="section-kicker">Dispatch Feed</p>
+                    <h1 className="font-display-italic text-3xl sm:text-4xl text-[#F7F4FB]">
+                      Notifications &amp; <span className="gradient-text">Alerts</span>
+                    </h1>
+                    <p className="text-sm text-[#B8ADC7]">
+                      Real-time log of AI match alerts, ownership verification challenges, approvals, and completed handovers.
+                    </p>
+                  </div>
+                  <NotificationFeed
+                    notifications={state.notifications}
+                    onMarkAllRead={handleMarkAllRead}
+                    onOpenNotification={handleOpenNotification}
+                  />
+                </div>
+              ) : (
+                <CasesView
+                  reports={state.reports}
+                  matches={state.matches}
+                  globalSearch={globalSearch}
+                  onSelectCase={openCase}
+                  onLaunchPreset={(preset) => {
+                    setReportPreset(preset);
+                    navigateTo('report');
+                  }}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
         </main>
       </div>
 
@@ -1022,58 +1070,84 @@ export default function App() {
         })}
       </nav>
 
-      {/* Slide-in Notification Panel */}
-      {notifDrawerOpen && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Notifications panel"
-        >
+      {/* Animated Slide-in Notification Panel */}
+      <AnimatePresence>
+        {notifDrawerOpen && (
           <div
-            className="fixed inset-0 bg-black/65 backdrop-blur-xs"
-            onClick={() => setNotifDrawerOpen(false)}
-          />
-          <aside className="relative z-10 w-full max-w-md bg-[#100A18] border-l border-white/[0.1] h-full flex flex-col shadow-2xl">
-            <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
-              <div>
-                <p className="section-kicker text-[10px]">Live Feed</p>
-                <h2 className="text-base font-bold text-[#F7F4FB]">Notifications</h2>
+            className="fixed inset-0 z-50 flex justify-end"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Notifications panel"
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              className="fixed inset-0 bg-black/65 backdrop-blur-xs"
+              onClick={() => setNotifDrawerOpen(false)}
+            />
+            <motion.aside
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+              className="relative z-10 w-full max-w-md bg-[#100A18] border-l border-white/[0.1] h-full flex flex-col shadow-2xl"
+            >
+              <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
+                <div>
+                  <p className="section-kicker text-[10px]">Live Feed</p>
+                  <h2 className="text-base font-bold text-[#F7F4FB]">Notifications</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setNotifDrawerOpen(false)}
+                  aria-label="Close notifications panel"
+                  className="p-2 rounded-xl text-[#9C90AD] hover:text-white hover:bg-white/[0.06]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setNotifDrawerOpen(false)}
-                aria-label="Close notifications panel"
-                className="p-2 rounded-xl text-[#9C90AD] hover:text-white hover:bg-white/[0.06]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            <div className="flex-1 overflow-y-auto p-5">
-              <NotificationFeed
-                compact
-                notifications={state.notifications}
-                onMarkAllRead={handleMarkAllRead}
-                onOpenNotification={handleOpenNotification}
-              />
-            </div>
+              <div className="flex-1 overflow-y-auto p-5">
+                <NotificationFeed
+                  compact
+                  notifications={state.notifications}
+                  onMarkAllRead={handleMarkAllRead}
+                  onOpenNotification={handleOpenNotification}
+                />
+              </div>
 
-            <div className="p-4 border-t border-white/[0.08]">
-              <button
-                type="button"
-                onClick={() => {
-                  setNotifDrawerOpen(false);
-                  navigateTo('notifications');
-                }}
-                className="w-full py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-xs font-semibold text-[#F7F4FB] transition-colors"
-              >
-                Open Full Notifications Log
-              </button>
-            </div>
-          </aside>
-        </div>
-      )}
+              <div className="p-4 border-t border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotifDrawerOpen(false);
+                    navigateTo('notifications');
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-xs font-semibold text-[#F7F4FB] transition-colors"
+                >
+                  Open Full Notifications Log
+                </button>
+              </div>
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Quick Command & Search Palette (Cmd/Ctrl+K) */}
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        reports={state.reports}
+        matches={state.matches}
+        onNavigate={navigateTo}
+        onOpenCase={openCase}
+        onLaunchPreset={(preset) => {
+          setReportPreset(preset);
+          navigateTo('report');
+        }}
+      />
 
       {/* Floating Toast Messages */}
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
